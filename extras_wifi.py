@@ -1981,6 +1981,61 @@ def evil_capture(interfaz, ssid, bssid, canal, segundos=90, seco=False):
         _ceder(carpeta)
 
 
+def capturas_validas(directorio, seco=False):
+    """Lista sólo las capturas que producen un 22000 utilizable.
+
+    El conversor falla sin contexto sobre capturas 'Raw 802.11' sin EAPOL ni
+    PMKID: este filtro evita probar fichero a fichero desde el analizador."""
+    conversor = shutil.which("hcxpcapngtool")
+    if not conversor:
+        raise ValueError(t("wifi.validas.missing_hcx",
+                           "falta hcxpcapngtool (paquete hcxtools)"))
+    dir_ = Path(directorio).expanduser()
+    if not dir_.is_dir():
+        raise ValueError(t("wifi.validas.missing_dir",
+                           "directorio inexistente: {d}", d=dir_))
+    archivos = sorted(p for p in dir_.iterdir()
+                      if p.is_file()
+                      and p.suffix.lower() in (".cap", ".pcap", ".pcapng",
+                                               ".hccapx"))
+    if not archivos:
+        raise ValueError(t("wifi.validas.no_captures",
+                           "ningún .cap/.pcap/.pcapng en {d}", d=dir_))
+    if seco:
+        print(t("wifi.validas.plan",
+                "ensayo: escanear {d} y listar sólo las capturas con hash "
+                "válido", d=dir_))
+        return 0
+    validas = 0
+    for f in archivos:
+        with tempfile.TemporaryDirectory() as tmp:
+            salida = Path(tmp) / "salida.22000"
+            try:
+                subprocess.run([conversor, "-o", str(salida), str(f)],
+                               capture_output=True, text=True, timeout=300)
+            except (OSError, subprocess.SubprocessError):
+                pass
+            pmkid = eapol = 0
+            if salida.exists():
+                for linea in salida.read_text(errors="replace").splitlines():
+                    if linea.startswith("WPA*01*"):
+                        pmkid += 1
+                    elif linea.startswith("WPA*02*"):
+                        eapol += 1
+        if pmkid or eapol:
+            validas += 1
+            print(t("wifi.validas.valid_ok",
+                    "{f}: {n} hash/es válido/s ({p} PMKID, {e} handshake)",
+                    f=f.name, n=pmkid + eapol, p=pmkid, e=eapol))
+        else:
+            print(t("wifi.validas.valid_no",
+                    "{f}: sin hash válido (Raw 802.11 sin EAPOL/PMKID)",
+                    f=f.name))
+    print(t("wifi.validas.summary",
+            "{v} de {t} capturas son analizables", v=validas, t=len(archivos)))
+    return 0 if validas else 3
+
+
 def main():
     parser = argparse.ArgumentParser(description=t('wifi.main.description', 'Pruebas WiFi acotadas: bloqueo WPS PIN y adquisición PMKID autorizada.'))
     sub = parser.add_subparsers(dest="accion", required=True)
@@ -2054,6 +2109,10 @@ def main():
     evilcap_parser.add_argument("--canal", type=int, required=True)
     evilcap_parser.add_argument("--segundos", type=int, default=90)
     evilcap_parser.add_argument("--dry-run", action="store_true")
+    validas_parser = sub.add_parser("wifi-validas")
+    validas_parser.add_argument("--directorio",
+                                default=str(_home_usuario() / "capturas_wifi"))
+    validas_parser.add_argument("--dry-run", action="store_true")
     krack_parser = sub.add_parser("wifi-krack")
     krack_parser.add_argument("--dry-run", action="store_true")
     pins_parser = sub.add_parser("wps-pins")
@@ -2119,6 +2178,8 @@ def main():
         if args.accion == "wifi-evil-capture":
             return evil_capture(args.interfaz, args.ssid, args.bssid,
                                 args.canal, args.segundos, args.dry_run)
+        if args.accion == "wifi-validas":
+            return capturas_validas(args.directorio, args.dry_run)
         if args.accion == "wifi-krack":
             return krack(args.dry_run)
         if args.accion == "wps-pins":

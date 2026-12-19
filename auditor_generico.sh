@@ -2,7 +2,7 @@
 set -uo pipefail
 export LC_ALL=C
 
-VERSION="1.47.2"
+VERSION="1.48.0"
 SCRIPT_DIR=$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")
 WL_DIR="${AUDITOR_WORDLISTS:-$SCRIPT_DIR/wordlists}"
 
@@ -260,6 +260,7 @@ alias_modo(){
     conectar) printf 'wifi-conectar';;
     eventos|bitacora) printf 'eventos';;
     pmkid) printf 'wifi-pmkid';;
+    validas) printf 'wifi-validas';;
     deauth) printf 'wifi-deauth';;
     multi) printf 'wifi-multi';;
     mitm) printf 'mitm-arp';;
@@ -296,7 +297,7 @@ alias_modo(){
 
 es_modo_extra(){
   case "$(alias_modo "$1")" in
-    web-login|web-sqli|web-basic|zip-conocido|pdf-permisos|wifi-wps-pin|wifi-pmkid|wifi-deauth|wifi-multi|wifi-wps-scan|wifi-monitor|wifi-reset|wifi-conectar|wifi-mac|live-scan|wifi-escanear|wifi-wpsplinter|wpsplinter-probar|firmware-yara|wifi-wep|wifi-wpa3|wifi-evil-twin|wifi-evil-capture|wifi-enterprise|wifi-krack|wps-pins|ble-recon|bt-audit|bt-scan|bt-probe|bt-gatt|sdr-check|php-audit|php-checklist|php-cve|php-static|web-owasp|node2shell|litellm-check|java-audit|sshole|mitm-arp|ssh-brute|ftp-brute|cred-scan|wasm|eventos) return 0;;
+    web-login|web-sqli|web-basic|zip-conocido|pdf-permisos|wifi-wps-pin|wifi-pmkid|wifi-validas|wifi-deauth|wifi-multi|wifi-wps-scan|wifi-monitor|wifi-reset|wifi-conectar|wifi-mac|live-scan|wifi-escanear|wifi-wpsplinter|wpsplinter-probar|firmware-yara|wifi-wep|wifi-wpa3|wifi-evil-twin|wifi-evil-capture|wifi-enterprise|wifi-krack|wps-pins|ble-recon|bt-audit|bt-scan|bt-probe|bt-gatt|sdr-check|php-audit|php-checklist|php-cve|php-static|web-owasp|node2shell|litellm-check|java-audit|sshole|mitm-arp|ssh-brute|ftp-brute|cred-scan|wasm|eventos) return 0;;
     captura-wifi|captura-wps|reaver-largo|mascara-larga|variantes|demo|test|cert-crack|dni-utils|osint) return 0;;
     *) return 1;;
   esac
@@ -2359,7 +2360,7 @@ menu_wpa(){
   local opcion
   while true; do
     { local _i18n_text_a= _i18n_text_b=; t _i18n_text_a menu.tarjeta_wifi.wi_fi WiFi; t _i18n_text_b menu.wifi.wpa_attack 'Ataque WPA'; printf '\n=== %s · %s ===\n' "$_i18n_text_a" "$_i18n_text_b"; }
-    { local _i18n_text_a= _i18n_text_b= _i18n_text_c= _i18n_text_d= _i18n_text_e= _i18n_text_f=; t _i18n_text_a menu.wpa.analyze_capture_hash 'Analizar captura o hash WPA'; t _i18n_text_b menu.wpa.directed_capture_deauthentication 'Captura dirigida (con desautenticación)'; t _i18n_text_c menu.wpa.targeted_pmkid_capture 'Captura PMKID dirigida'; t _i18n_text_d menu.wpa.deauthentication 'Desautenticación'; t _i18n_text_e menu.wpa.multi_attack 'Multi-ataque: captura aquí + deauth desde otra interfaz o por SSH'; t _i18n_text_f menu.tarjeta_wifi.return Volver; printf '  1) %s\n  2) %s\n  3) %s\n  4) %s\n  5) %s\n  0) %s\n' "$_i18n_text_a" "$_i18n_text_b" "$_i18n_text_c" "$_i18n_text_d" "$_i18n_text_e" "$_i18n_text_f"; }
+    { local _i18n_text_a= _i18n_text_b= _i18n_text_c= _i18n_text_d= _i18n_text_e= _i18n_text_f= _i18n_text_g=; t _i18n_text_a menu.wpa.analyze_capture_hash 'Analizar captura o hash WPA'; t _i18n_text_b menu.wpa.directed_capture_deauthentication 'Captura dirigida (con desautenticación)'; t _i18n_text_c menu.wpa.targeted_pmkid_capture 'Captura PMKID dirigida'; t _i18n_text_d menu.wpa.deauthentication 'Desautenticación'; t _i18n_text_e menu.wpa.multi_attack 'Multi-ataque: captura aquí + deauth desde otra interfaz o por SSH'; t _i18n_text_f menu.wpa.filter_valid_captures 'Filtrar capturas con hash válido'; t _i18n_text_g menu.tarjeta_wifi.return Volver; printf '  1) %s\n  2) %s\n  3) %s\n  4) %s\n  5) %s\n  6) %s\n  0) %s\n' "$_i18n_text_a" "$_i18n_text_b" "$_i18n_text_c" "$_i18n_text_d" "$_i18n_text_e" "$_i18n_text_f" "$_i18n_text_g"; }
     mostrar_objetivo
     opcion=$({ local _i18n_text=; t _i18n_text menu.tarjeta_wifi.option 'Opción'; preguntar "$_i18n_text" 0; })
     case "$opcion" in
@@ -2369,6 +2370,7 @@ menu_wpa(){
       3) ejecutar_ronda 7;;
       4) ejecutar_ronda 13;;
       5) ejecutar_ronda 53;;
+      6) ejecutar_ronda 54;;
       *) { local _i18n_text=; t _i18n_text menu.tarjeta_wifi.unknown_option 'opción desconocida: {opcion}' opcion "$opcion"; err "$_i18n_text"; };;
     esac
   done
@@ -3742,6 +3744,10 @@ guia_extra(){
       [ -n "$clave_wifi" ] && parametros+=(--pass "$clave_wifi")
       ruta_guion=$({ local _i18n_text=; t _i18n_text bash.guia_extra.sh_script_generate 'Guion .sh a generar (vacío = ~/wifi-<ssid>.sh)'; preguntar "$_i18n_text" ''; })
       [ -n "$ruta_guion" ] && parametros+=(--script "$ruta_guion");;
+    54)
+      tipo=wifi-validas
+      parametros+=(--directorio "$({ local _i18n_text=; t _i18n_text bash.guia_extra.validas_directory 'Directorio de capturas a filtrar'; preguntar "$_i18n_text" "$HOME/capturas_wifi"; })")
+      ;;
     53)
       tipo=wifi-multi
       parametros+=(--interfaz "$({ local _i18n_text=; t _i18n_text bash.guia_extra.multi_capture_iface 'Interfaz de CAPTURA (monitor en el canal del AP)'; preguntar_interfaz_mon "$_i18n_text"; })")
@@ -4370,7 +4376,7 @@ despachar_extra(){
     web-login|web-sqli|web-basic) modulo=extras_web.py;;
     zip-conocido|pdf-permisos) modulo=extras_archivos.py;;
     wifi-multi) modulo=extras_multi.py;;
-    wifi-wps-pin|wifi-pmkid|wifi-deauth|wifi-wps-scan|wifi-monitor|wifi-reset|wifi-conectar|wifi-mac|wifi-escanear|wifi-wpsplinter|wifi-wep|wifi-wpa3|wifi-evil-twin|wifi-evil-capture|wifi-enterprise|wifi-krack|wps-pins) modulo=extras_wifi.py;;
+    wifi-wps-pin|wifi-pmkid|wifi-validas|wifi-deauth|wifi-wps-scan|wifi-monitor|wifi-reset|wifi-conectar|wifi-mac|wifi-escanear|wifi-wpsplinter|wifi-wep|wifi-wpa3|wifi-evil-twin|wifi-evil-capture|wifi-enterprise|wifi-krack|wps-pins) modulo=extras_wifi.py;;
     ble-recon|sdr-check) modulo=extras_rf.py;;
     bt-audit|bt-scan|bt-probe|bt-gatt) modulo=extras_bluetooth.py;;
     php-audit|php-checklist|php-cve|php-static) modulo=extras_php.py;;

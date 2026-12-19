@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.48.0] - 2026-12-19
+### Añadido
+- `wifi-validas`: filtra un directorio de capturas y lista sólo las que
+  producen un 22000 utilizable, con conteo de PMKID y handshakes por
+  fichero. Evita alimentar al analizador con capturas Raw 802.11 sin
+  EAPOL/PMKID (el «el conversor no produjo un hash válido» a ciegas).
+  Opción 6) del submenú Ataque WPA y `--tipo wifi-validas --directorio DIR`.
+
 ## [1.47.2] - 2026-12-19
 ### Arreglado
 - Bajo `sudo` el trabajo de búsqueda (directorio con `hashcat.pot`,
