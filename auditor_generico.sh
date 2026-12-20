@@ -2,7 +2,7 @@
 set -uo pipefail
 export LC_ALL=C
 
-VERSION="1.49.3"
+VERSION="1.50.0"
 SCRIPT_DIR=$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")
 WL_DIR="${AUDITOR_WORDLISTS:-$SCRIPT_DIR/wordlists}"
 
@@ -2403,7 +2403,7 @@ menu_wpa(){
   local opcion
   while true; do
     { local _i18n_text_a= _i18n_text_b=; t _i18n_text_a menu.tarjeta_wifi.wi_fi WiFi; t _i18n_text_b menu.wifi.wpa_attack 'Ataque WPA'; printf '\n=== %s · %s ===\n' "$_i18n_text_a" "$_i18n_text_b"; }
-    { local _i18n_text_a= _i18n_text_b= _i18n_text_c= _i18n_text_d= _i18n_text_e= _i18n_text_f= _i18n_text_g=; t _i18n_text_a menu.wpa.analyze_capture_hash 'Analizar captura o hash WPA'; t _i18n_text_b menu.wpa.directed_capture_deauthentication 'Captura dirigida (con desautenticación)'; t _i18n_text_c menu.wpa.targeted_pmkid_capture 'Captura PMKID dirigida'; t _i18n_text_d menu.wpa.deauthentication 'Desautenticación'; t _i18n_text_e menu.wpa.multi_attack 'Multi-ataque: captura aquí + deauth desde otra interfaz o por SSH'; t _i18n_text_f menu.wpa.super_multi_attack 'Super-multiataque: elige fases (deauth, dirigido, PMKID, MITM clon)'; t _i18n_text_g menu.tarjeta_wifi.return Volver; printf '  1) %s\n  2) %s\n  3) %s\n  4) %s\n  5) %s\n  6) %s\n  0) %s\n' "$_i18n_text_a" "$_i18n_text_b" "$_i18n_text_c" "$_i18n_text_d" "$_i18n_text_e" "$_i18n_text_f" "$_i18n_text_g"; }
+    { local _i18n_text_a= _i18n_text_b= _i18n_text_c= _i18n_text_d= _i18n_text_e= _i18n_text_f= _i18n_text_g=; t _i18n_text_a menu.wpa.analyze_capture_hash 'Analizar captura o hash WPA'; t _i18n_text_b menu.wpa.directed_capture_deauthentication 'Captura dirigida (con desautenticación)'; t _i18n_text_c menu.wpa.targeted_pmkid_capture 'Captura PMKID dirigida'; t _i18n_text_d menu.wpa.deauthentication 'Desautenticación'; t _i18n_text_e menu.wpa.multi_attack 'Multi-ataque: captura aquí + deauth desde otra interfaz o por SSH'; t _i18n_text_f menu.wpa.super_multi_attack 'Super-multiataque: elige fases (deauth, dirigido, PMKID, MITM clon, SAE/WPA3, Kr00k)'; t _i18n_text_g menu.tarjeta_wifi.return Volver; printf '  1) %s\n  2) %s\n  3) %s\n  4) %s\n  5) %s\n  6) %s\n  0) %s\n' "$_i18n_text_a" "$_i18n_text_b" "$_i18n_text_c" "$_i18n_text_d" "$_i18n_text_e" "$_i18n_text_f" "$_i18n_text_g"; }
     mostrar_objetivo
     opcion=$({ local _i18n_text=; t _i18n_text menu.tarjeta_wifi.option 'Opción'; preguntar "$_i18n_text" 0; })
     case "$opcion" in
@@ -3829,7 +3829,7 @@ guia_extra(){
       parametros+=(--segundos "$({ local _i18n_text=; t _i18n_text bash.guia_extra.multi_capture_seconds 'Segundos de captura por objetivo (10-1800)'; preguntar "$_i18n_text" 120; })");;
     59)
       tipo=wifi-super
-      ataques_super=$({ local _i18n_text=; t _i18n_text bash.guia_extra.super_phases 'Fases a lanzar, separadas por comas: 1) deauth+captura 2) deauth dirigido+captura 3) PMKID 4) MITM clon+deauth'; preguntar "$_i18n_text" '1,2,3,4'; })
+      ataques_super=$({ local _i18n_text=; t _i18n_text bash.guia_extra.super_phases 'Fases a lanzar, separadas por comas: 1) deauth+captura 2) deauth dirigido+captura 3) PMKID 4) MITM clon+deauth 5) SAE/WPA3 dirigido 6) Kr00k'; preguntar "$_i18n_text" '1,2,3,4'; })
       parametros+=(--ataques "$ataques_super")
       parametros+=(--interfaz "$({ local _i18n_text=; t _i18n_text bash.guia_extra.multi_capture_iface 'Interfaz de CAPTURA (monitor en el canal del AP)'; preguntar_interfaz_mon "$_i18n_text"; })")
       parametros+=(--bssid "$({ local _i18n_text=; t _i18n_text bash.guia_extra.super_bssid 'BSSID del objetivo (uno solo)'; preguntar "$_i18n_text" "$OBJ_BSSID"; })")

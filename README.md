@@ -538,7 +538,7 @@ passwords as test targets. `--dry-run` validates the plan without connecting.
 | `wifi-deauth` | `aireplay-ng -0` targeting a BSSID and optional client | disconnects clients to force a 4-way handshake; interrupts service for seconds |
 | `wifi-validas` | `hcxpcapngtool` over every .cap/.pcap/.pcapng in a directory (`--recursivo` for subdirs, `--lista` for machine-readable valid paths) | lists only the captures that yield a usable 22000 (PMKID/handshake counts per file), so the analyzer is never fed Raw 802.11 dead ends; rc 3 when none are analyzable. The guided menu runs it automatically inside "browse" (WPA capture analysis): after listing the files it offers to keep only the valid ones. `wifi-endpoints --directorio D --recursivo` prints `path\tESSID\tBSSID\tchannel` per capture (native frame parser: pcap/pcapng EPB+SPB/hccapx/22000) and browse annotates every file with `[ESSID · BSSID · ch]` |
 | `wifi-multi` | `airodump-ng` capture on one interface while a second local interface or a remote host over SSH fires the deauths | multi-attack: comma-separated `--bssid`/`--canal` lists attack several APs one after another; `--golpes 0` repeats bursts until the per-target capture window (`--segundos`) closes; the handshake is converted to `22000` automatically |
-| `wifi-super` | super-multiattack: 4-phase campaign over one AP chosen with `--ataques` (1 broadcast deauth+capture, 2 targeted deauth+capture, 3 PMKID, 4 MITM evil-twin+deauth) | phases run in order with a per-phase `--segundos` budget; phase 4 clones the network on a third (managed) interface — WPA2 with an invented key, no PMF — while the injector keeps deauthing the real AP; handshakes on the clone are captured and converted to `22000` |
+| `wifi-super` | super-multiattack: 6-phase campaign over one AP chosen with `--ataques` (1 broadcast deauth+capture, 2 targeted deauth+capture, 3 PMKID, 4 MITM evil-twin+deauth, 5 targeted SAE/WPA3, 6 Kr00k) | phases run in order with a per-phase `--segundos` budget; phase 4 clones the network on a third (managed) interface — WPA2 with an invented key, no PMF — while the injector keeps deauthing the real AP; handshakes on the clone are captured and converted to `22000` |
 | `wifi-wps-scan` | passive `wash -a -j` for 10–1200 s | lists WPS APs, advertised lockout and manufacturer/model via WPS or MAC; sends no packets |
 | `wifi-monitor` | `airmon-ng`, or `ip`/`iw` if unavailable, on your own interface | enables/disables monitor mode; `--listar` lists interfaces and the default-route interface, which cannot be enabled without `--forzar`; disabling revives NetworkManager and reconnects, checking the final mode and returning 3 rather than success if still monitor; `--interfaz retrasar` (menu: `retrasar`) enables monitor mode only during the test, then restores/reconnects in a detached cycle surviving SSH loss |
 | `wifi-escanear` | `airodump-ng` for 5–1200 s, numbered by signal strength | leaves monitor mode enabled and remembers ESSID/BSSID/channel for every menu prompt |
@@ -546,6 +546,7 @@ passwords as test targets. `--dry-run` validates the plan without connecting.
 | `wpsplinter-probar` | continuation fragments overflowing reassembly, 1–5 strikes | generic probe with real DoS risk; classifies HEALTHY/WPS_SILENT/SIN_BALIZAS after each strike |
 | `firmware-yara` | Kaiser rules on router firmware, extracting zip/7z/squashfs | static model/vendor triage; VULN_ points to a vulnerable path, not proof of absence |
 | `wifi-wep` | IV capture (airodump) + crack (aircrack-ng -a 1) | legacy WEP; full report in the capture directory |
+| `wifi-kr00k` | Kr00k (CVE-2019-15122): deauth + capture, then test every protected frame against an all-zero CCMP key with MIC verification (native `ccmp.py`, validated against the IEEE Annex G.3 vector) | per-device verdict, no offline hash; `--captura F` analyzes an existing pcap without touching the air |
 | `wifi-wpa3` | targeted (`hcxdumptool -o BSSID`) SAE/EAPOL capture + hcxpcapngtool | produces `.22000` for `--tipo wifi`; reports whether SAE was seen. hcxdumptool performs its own SAE handshake against the AP, so a PMF-protected client that ignores deauths (WPA3 transition mode) can still be cracked offline with `hashcat -m 22000` — the practical answer when `wifi-deauth` bounces off 802.11w. PMKID capture (`wifi-pmkid`) also works on SAE APs |
 | `wifi-evil-twin` | open clone with hostapd+dnsmasq on the managed interface | counts unsolicited associations (KARMA/evil-twin exposure); interrupts this machine's WiFi |
 | `wifi-evil-capture` | clones ESSID+**BSSID** with dummy WPA2-PSK, deauthenticates with aireplay and captures in a simultaneous monitor VIF | collects clients' retry handshakes as `.22000`; offers immediate cracking |
@@ -589,12 +590,14 @@ nobody re-investigates it twice):
 - **mfpfuzz** (Airbus): PMF-protected deauth with a valid MIC — requires
   knowing the KCK, i.e. the password already. A PMF robustness test, not an
   unlock.
-- **FragAttacks / Kr00k** (CVE-2020-24586..88, CVE-2019-15122): client-side
-  fragment/aggregation injection and TKIP key-reinstallation; per-client
-  lab tests, no offline hash.
-- **WPA3→WPA2 downgrade in transition mode**: hcxdumptool's active probing
-  already exercises it opportunistically (a client that falls back yields a
-  classic EAPOL); no dedicated mode.
+- **FragAttacks** (CVE-2020-24586..88): client-side fragment/aggregation
+  injection; the official suite needs the client to associate with a test AP,
+  so it stays a manual lab exercise.
+- **Kr00k** (CVE-2019-15122): automated since v1.50.0 as `wifi-kr00k`
+  (and super phase 6) — zero-key CCMP test with MIC verification.
+- **WPA3→WPA2 downgrade in transition mode**: covered by `wifi-wpa3` /
+  super phase 5 — hcxdumptool's active probing exercises it opportunistically
+  (a client that falls back yields a classic EAPOL in the same capture).
 
 ### Four WiFi tests
 ```bash
@@ -653,7 +656,7 @@ closes, making the capture time the only knob. A per-target `BSSID=rc` summary i
 printed at the end.
 
 `wifi-super` (alias `super-multiattack`) runs a phased campaign against one AP:
-`--ataques 1,2,3,4` picks which phases to run (comma separated, in the given order)
+`--ataques 1,2,3,4,5,6` picks which phases to run (comma separated, in the given order)
 and each phase behaves like its standalone mode with its own `--segundos` budget.
 Phase 1 is `wifi-multi` (broadcast deauth + capture). Phase 2 targets one client
 (`--cliente`, or auto-detected from the newest capture CSV) — PMF clients ignore
@@ -663,8 +666,12 @@ an evil-twin MITM: a third managed interface broadcasts a WPA2 clone of the netw
 (invented key, `ieee80211w=0` — the clone never negotiates PMF) while the injector
 keeps firing broadcast and targeted deauths at the real AP; clients that roam to the
 clone negotiate a 4-way handshake captured on the clone's own interface (M1+M2 are
-convertible to `22000` even without knowing the real PSK). aireplay-ng can only send
-unencrypted deauths, so PMF coverage comes from phases 3 and 4, not from aireplay.
+convertible to `22000` even without knowing the real PSK). Phase 5 runs the targeted
+`wifi-wpa3` (hcxdumptool negotiates its own SAE with the AP, so it captures SAE M1/M2
+→ `22000` even when the real client has PMF and ignores every deauth; the WPA3→WPA2
+downgrade is probed along the way). Phase 6 runs `wifi-kr00k` (zero-key CCMP test on
+the client's frames after a deauth). aireplay-ng can only send
+unencrypted deauths, so PMF coverage comes from phases 3, 4 and 5, not from aireplay.
 
 `wifi-wps-scan` is passive. It marks APs as `sin bloqueo anunciado` (no advertised
 lockout) or `bloqueado` (locked), and suggests `wifi-wps-pin` for candidates. When

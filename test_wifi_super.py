@@ -61,12 +61,16 @@ class ParseoFases(unittest.TestCase):
     def test_todas(self):
         self.assertEqual(extras_super.parse_ataques("1,2,3,4"), [1, 2, 3, 4])
 
+    def test_seis_fases(self):
+        self.assertEqual(extras_super.parse_ataques("1,2,3,4,5,6"),
+                         [1, 2, 3, 4, 5, 6])
+
     def test_espacios_y_repetidas(self):
         self.assertEqual(extras_super.parse_ataques(" 2, 2 ,4 "), [2, 4])
 
     def test_fase_inexistente(self):
         with self.assertRaises(ValueError):
-            extras_super.parse_ataques("1,5")
+            extras_super.parse_ataques("1,7")
 
     def test_vacia(self):
         with self.assertRaises(ValueError):
@@ -111,6 +115,16 @@ class Planes(unittest.TestCase):
         self.assertEqual(rc, 0)
         for marca in ("fase 1", "fase 2", "PMKID", "clon WPA2"):
             self.assertIn(marca, salida)
+
+    def test_dry_run_sae_kr00k(self):
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            rc = extras_super.main(_base_argv(ataques="5,6", segundos=60)
+                                   + ["--dry-run"])
+        salida = buf.getvalue()
+        self.assertEqual(rc, 0)
+        self.assertIn("SAE", salida)
+        self.assertIn("Kr00k", salida)
 
 
 class Ejecucion(unittest.TestCase):

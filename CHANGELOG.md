@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.50.0] - 2026-12-20
+### Añadido
+- El super-multiataque pasa de 4 a 6 fases:
+  - Fase 5 «SAE/WPA3 dirigido»: lanza `wifi-wpa3` (hcxdumptool `-o`) desde
+    el inyector; negocia su propio SAE con el AP → M1/M2 a 22000 aunque el
+    cliente ignore los deauths por PMF. El downgrade WPA3→WPA2 se prueba de
+    paso (si un cliente cae a WPA2, su EAPOL clásico sale en la captura).
+  - Fase 6 «Kr00k (CVE-2019-15122)»: deauth + captura de las tramas del
+    cliente y prueba de descifrado CCMP con clave ALL-CERO validando el MIC.
+    Veredicto por dispositivo, sin hash offline.
+- Modo suelto `wifi-kr00k` (--interfaz/--bssid/--canal [--cliente]
+  [--inyector] [--segundos] o `--captura F` para analizar offline).
+- `ccmp.py`: descifrado CCMP (CCM*) nativo validado contra el vector
+  oficial IEEE 802.11-2012 Annex G.3 (vía test-decrypt-ccmp.c de
+  aircrack-ng). FragAttacks sigue documentado como manual (requiere que el
+  cliente se asocie a un AP de prueba).
+
 ## [1.49.3] - 2026-12-20
 ### Añadido
 - «navegar» anota el endpoint de cada captura: `[ESSID · BSSID · canal]`,
