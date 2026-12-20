@@ -2,7 +2,7 @@
 set -uo pipefail
 export LC_ALL=C
 
-VERSION="1.49.2"
+VERSION="1.49.3"
 SCRIPT_DIR=$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")
 WL_DIR="${AUDITOR_WORDLISTS:-$SCRIPT_DIR/wordlists}"
 
@@ -665,8 +665,26 @@ navegar_capturas(){
       -o -iname '*.ivs' -o -iname '*.hccapx' -o -iname '*.22000' -o -iname '*.wpacc' \) \
       -printf '%T@\t%p\n' 2>/dev/null | sort -rn | cut -f2-)
   if [ "${#ficheros[@]}" -eq 0 ]; then { local _i18n_text=; t _i18n_text bash.navegar_capturas.captures_under 'no hay capturas bajo {dir}' dir "$dir"; err "$_i18n_text"; }; return 1; fi
+  # endpoint (ESSID · BSSID · canal) por captura, leído de sus tramas; lo que
+  # no se pueda resolver (ficheros vacíos, bloques hcx sin tramas) sale sin nota
+  local -A ep=()
+  local ep_r ep_e ep_b ep_c ep_v
+  while IFS=$'\t' read -r ep_r ep_e ep_b ep_c; do
+    ep_v=$ep_e
+    [ "${ep_b:-}" != "-" ] && [ -n "${ep_b:-}" ] && ep_v="$ep_v · $ep_b"
+    [ "${ep_c:-}" != "-" ] && [ -n "${ep_c:-}" ] && ep_v="$ep_v · ch $ep_c"
+    ep["$ep_r"]="$ep_v"
+  done < <(python3 "$SCRIPT_DIR/extras_wifi.py" wifi-endpoints \
+             --directorio "$dir" --recursivo 2>/dev/null)
   { local _i18n_text_a= _i18n_field_value=; printf -v _i18n_field_value %s "$dir"; t _i18n_text_a bash.navegar_capturas.captures_most_recent 'Capturas en {value} (más recientes primero):' value "$_i18n_field_value"; printf '%s\n' "$_i18n_text_a"; } >&2
-  for f in "${ficheros[@]}"; do printf '  %d) %s\n' "$i" "$f" >&2; i=$((i+1)); done
+  for f in "${ficheros[@]}"; do
+    if [ -n "${ep[$f]:-}" ]; then
+      printf '  %d) %s  [%s]\n' "$i" "$f" "${ep[$f]}" >&2
+    else
+      printf '  %d) %s\n' "$i" "$f" >&2
+    fi
+    i=$((i+1))
+  done
   if { local _i18n_text=; t _i18n_text bash.navegar_capturas.filter_valid '¿Filtrar sólo las que producen hash válido (tarda unos segundos por fichero)?'; confirmar "$_i18n_text" \
 ; }; then
     local -a validas=() filtradas=()
@@ -679,7 +697,14 @@ navegar_capturas(){
       ficheros=("${filtradas[@]}")
       { local _i18n_text_a= _i18n_field_value=; printf -v _i18n_field_value %s "${#ficheros[@]}"; t _i18n_text_a bash.navegar_capturas.filtered_count 'Sólo {value} producen hash válido:' value "$_i18n_field_value"; printf '%s\n' "$_i18n_text_a"; } >&2
       i=1
-      for f in "${ficheros[@]}"; do printf '  %d) %s\n' "$i" "$f" >&2; i=$((i+1)); done
+      for f in "${ficheros[@]}"; do
+        if [ -n "${ep[$f]:-}" ]; then
+          printf '  %d) %s  [%s]\n' "$i" "$f" "${ep[$f]}" >&2
+        else
+          printf '  %d) %s\n' "$i" "$f" >&2
+        fi
+        i=$((i+1))
+      done
     else
       { local _i18n_text=; t _i18n_text bash.navegar_capturas.filter_none 'ninguna captura pasó el filtro; mostrando todas'; err "$_i18n_text"; }
     fi

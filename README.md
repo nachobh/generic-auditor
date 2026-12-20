@@ -536,7 +536,7 @@ passwords as test targets. `--dry-run` validates the plan without connecting.
 | `wifi-wps-pin` | passive `wash` and up to 50 Reaver attempts | detects lockout or WPS registration; a few inconclusive attempts do not prove security |
 | `wifi-pmkid` | targeted `hcxdumptool` capture and PMKID filtering | only some APs provide PMKID; later analysis uses `22000` |
 | `wifi-deauth` | `aireplay-ng -0` targeting a BSSID and optional client | disconnects clients to force a 4-way handshake; interrupts service for seconds |
-| `wifi-validas` | `hcxpcapngtool` over every .cap/.pcap/.pcapng in a directory (`--recursivo` for subdirs, `--lista` for machine-readable valid paths) | lists only the captures that yield a usable 22000 (PMKID/handshake counts per file), so the analyzer is never fed Raw 802.11 dead ends; rc 3 when none are analyzable. The guided menu runs it automatically inside "browse" (WPA capture analysis): after listing the files it offers to keep only the valid ones |
+| `wifi-validas` | `hcxpcapngtool` over every .cap/.pcap/.pcapng in a directory (`--recursivo` for subdirs, `--lista` for machine-readable valid paths) | lists only the captures that yield a usable 22000 (PMKID/handshake counts per file), so the analyzer is never fed Raw 802.11 dead ends; rc 3 when none are analyzable. The guided menu runs it automatically inside "browse" (WPA capture analysis): after listing the files it offers to keep only the valid ones. `wifi-endpoints --directorio D --recursivo` prints `path\tESSID\tBSSID\tchannel` per capture (native frame parser: pcap/pcapng EPB+SPB/hccapx/22000) and browse annotates every file with `[ESSID · BSSID · ch]` |
 | `wifi-multi` | `airodump-ng` capture on one interface while a second local interface or a remote host over SSH fires the deauths | multi-attack: comma-separated `--bssid`/`--canal` lists attack several APs one after another; `--golpes 0` repeats bursts until the per-target capture window (`--segundos`) closes; the handshake is converted to `22000` automatically |
 | `wifi-super` | super-multiattack: 4-phase campaign over one AP chosen with `--ataques` (1 broadcast deauth+capture, 2 targeted deauth+capture, 3 PMKID, 4 MITM evil-twin+deauth) | phases run in order with a per-phase `--segundos` budget; phase 4 clones the network on a third (managed) interface — WPA2 with an invented key, no PMF — while the injector keeps deauthing the real AP; handshakes on the clone are captured and converted to `22000` |
 | `wifi-wps-scan` | passive `wash -a -j` for 10–1200 s | lists WPS APs, advertised lockout and manufacturer/model via WPS or MAC; sends no packets |
@@ -546,7 +546,7 @@ passwords as test targets. `--dry-run` validates the plan without connecting.
 | `wpsplinter-probar` | continuation fragments overflowing reassembly, 1–5 strikes | generic probe with real DoS risk; classifies HEALTHY/WPS_SILENT/SIN_BALIZAS after each strike |
 | `firmware-yara` | Kaiser rules on router firmware, extracting zip/7z/squashfs | static model/vendor triage; VULN_ points to a vulnerable path, not proof of absence |
 | `wifi-wep` | IV capture (airodump) + crack (aircrack-ng -a 1) | legacy WEP; full report in the capture directory |
-| `wifi-wpa3` | hcxdumptool SAE/EAPOL capture + hcxpcapngtool | produces `.22000` for `--tipo wifi`; reports whether SAE was seen |
+| `wifi-wpa3` | targeted (`hcxdumptool -o BSSID`) SAE/EAPOL capture + hcxpcapngtool | produces `.22000` for `--tipo wifi`; reports whether SAE was seen. hcxdumptool performs its own SAE handshake against the AP, so a PMF-protected client that ignores deauths (WPA3 transition mode) can still be cracked offline with `hashcat -m 22000` — the practical answer when `wifi-deauth` bounces off 802.11w. PMKID capture (`wifi-pmkid`) also works on SAE APs |
 | `wifi-evil-twin` | open clone with hostapd+dnsmasq on the managed interface | counts unsolicited associations (KARMA/evil-twin exposure); interrupts this machine's WiFi |
 | `wifi-evil-capture` | clones ESSID+**BSSID** with dummy WPA2-PSK, deauthenticates with aireplay and captures in a simultaneous monitor VIF | collects clients' retry handshakes as `.22000`; offers immediate cracking |
 | `wifi-enterprise` | airodump sweep filtering AUTH=MGT | detects 802.1X APs and guides eaphammer (hashcat -m 5500), without automation |
@@ -568,6 +568,33 @@ passwords as test targets. `--dry-run` validates the plan without connecting.
 | `web-basic` | up to 200 HTTP Basic attempts | 401/403/407 are failures; any other status is confirmed as access |
 | `web-sqli` | three Boolean queries to a GET parameter | differential evidence requiring manual review; extracts no data |
 | `wasm` | binary module imports and exports | static inventory, not an exploitation test |
+
+### WPA3: what is covered, and what is deliberately not
+
+Covered by the kit: **SAE handshake capture** (`wifi-wpa3`, now targeted with
+`hcxdumptool -o`) and **SAE PMKID** (`wifi-pmkid`) — both feed `hashcat -m
+22000`, which also cracks WPA3-SAE (slower than WPA2: each candidate costs
+several group operations). This is the practical route against a WPA3
+transition-mode network whose client negotiates PMF and ignores every
+unencrypted deauth: hcxdumptool performs its own SAE handshake against the AP,
+so no client needs to be kicked off.
+
+Deliberately not automated (research-grade or client-side, documented so
+nobody re-investigates it twice):
+
+- **Dragonblood** (CVE-2019-9494/9495/9496/9497, CVE-2019-13377): cache- and
+  timing-side channels over SAE, group downgrade and reflected
+  commit-scalar. Requires instrumented hostapd/wpa_supplicant tooling from
+  the paper's authors, not an aircrack-style workflow.
+- **mfpfuzz** (Airbus): PMF-protected deauth with a valid MIC — requires
+  knowing the KCK, i.e. the password already. A PMF robustness test, not an
+  unlock.
+- **FragAttacks / Kr00k** (CVE-2020-24586..88, CVE-2019-15122): client-side
+  fragment/aggregation injection and TKIP key-reinstallation; per-client
+  lab tests, no offline hash.
+- **WPA3→WPA2 downgrade in transition mode**: hcxdumptool's active probing
+  already exercises it opportunistically (a client that falls back yields a
+  classic EAPOL); no dedicated mode.
 
 ### Four WiFi tests
 ```bash

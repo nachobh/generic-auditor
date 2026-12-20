@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.49.3] - 2026-12-20
+### Añadido
+- «navegar» anota el endpoint de cada captura: `[ESSID · BSSID · canal]`,
+  leído de sus propias tramas con un parser nativo nuevo (`wifi-endpoints`:
+  pcap radiotap/prism/ethernet, pcapng EPB/SPB de hcxdumptool, hccapx y
+  .22000). Sin beacons usa probe/assoc requests (SSID) y addr3 de datos o
+  deauths (BSSID); lo irresoluble (ficheros vacíos, bloques hcx sin tramas)
+  sale sin nota. 71 de las 80 capturas reales con datos se resuelven.
+- `wifi-wpa3` dirige de verdad al objetivo: `hcxdumptool -o BSSID` (antes
+  capturaba el canal entero prometiendo targeting en el plan). README:
+  sección WPA3 (cubierto: SAE/PMKID→22000; no automatizado a propósito:
+  Dragonblood, mfpfuzz, FragAttacks/Kr00k, downgrade transition).
+
 ## [1.49.2] - 2026-12-20
 ### Corregido
 - «navegar» recortaba la lista a 40 capturas (`head -40`): con 116 capturas

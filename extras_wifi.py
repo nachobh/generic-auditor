@@ -1558,6 +1558,7 @@ def wpa3(interfaz, bssid, canal, segundos=60, seco=False):
             subprocess.run(["timeout", "--signal=INT", "--kill-after=3s",
                             str(segundos), hcx, "-i", interfaz, "-c",
                             f"{canal}{'a' if canal <= 14 else 'b'}",
+                            "-o", bssid.replace(":", "").lower(),
                             "-w", str(cap)], stdout=registro, stderr=nada,
                            check=False, preexec_fn=limitar_captura)
         sae = "sae" in bitacora.read_text(errors="replace").lower()
@@ -1992,6 +1993,222 @@ def evil_capture(interfaz, ssid, bssid, canal, segundos=90, seco=False):
         _ceder(carpeta)
 
 
+def _mac_hex(b):
+    return ":".join(f"{x:02x}" for x in b)
+
+
+def _limpiar_ssid(raw):
+    try:
+        s = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        s = raw.decode("latin-1")
+    return "".join(ch if ch.isprintable() else "?" for ch in s).strip()
+
+
+def _ies_80211(cuerpo):
+    """yield (tag, datos) recorriendo los information elements."""
+    i = 0
+    while i + 1 < len(cuerpo):
+        tag, largo = cuerpo[i], cuerpo[i + 1]
+        yield tag, cuerpo[i + 2:i + 2 + largo]
+        i += 2 + largo
+
+
+def _endpoint_trama(frame, linktype):
+    """(prioridad, essid, bssid, canal) o None. prioridad: 1 beacon/probe
+    response (SSID+BSSID+canal), 2 probe/assoc request (SSID+BSSID),
+    3 frame de datos (sólo BSSID en addr3)."""
+    if linktype == 127 and len(frame) > 4:          # radiotap
+        import struct
+        frame = frame[struct.unpack_from("<H", frame, 2)[0]:]
+    elif linktype == 119 and len(frame) > 8:        # prism
+        import struct
+        frame = frame[struct.unpack_from("<I", frame, 4)[0]:]
+    elif linktype == 0:                             # ethernet
+        frame = frame[14:]
+    if len(frame) < 24:
+        return None
+    fc = frame[0]
+    if fc in (0x80, 0x50) and len(frame) >= 36:     # beacon / probe response
+        bssid = _mac_hex(frame[10:16])              # addr2
+        essid, canal = None, None
+        for tag, datos in _ies_80211(frame[36:]):
+            if tag == 0 and essid is None:
+                essid = _limpiar_ssid(datos)
+            elif tag == 3 and datos and canal is None:
+                canal = str(datos[0])
+            if essid and canal:
+                break
+        return 1, essid or "-", bssid, canal or "-"
+    if fc in (0x40, 0x00) and len(frame) >= 28:     # probe/assoc request
+        bssid = _mac_hex(frame[4:10])               # addr1
+        for tag, datos in _ies_80211(frame[24:]):
+            if tag == 0:
+                essid = _limpiar_ssid(datos)
+                if essid:
+                    return 2, essid, bssid, "-"
+        return None
+    if fc & 0x0C == 0x08:                           # data / qos data
+        return 3, "-", _mac_hex(frame[16:22]), "-"  # addr3
+    if fc in (0xc0, 0xa0) and len(frame) >= 22:     # deauth / disassoc
+        return 4, "-", _mac_hex(frame[16:22]), "-"  # addr3 = BSSID
+    return None
+
+
+def _mejor(actual, nueva):
+    if nueva is None:
+        return actual
+    if actual is None or nueva[0] < actual[0]:
+        return nueva
+    return actual
+
+
+def _leer_tramas_pcap(fh):
+    import struct
+    cab = fh.read(24)
+    if len(cab) < 24:
+        return
+    magic = cab[:4]
+    if magic in (b"\xd4\xc3\xb2\xa1", b"\x4d\x3c\xb2\xa1"):
+        endian = "<"
+    elif magic in (b"\xa1\xb2\xc3\xd4", b"\xa1\xb2\x3c\x4d"):
+        endian = ">"
+    else:
+        return
+    linktype = struct.unpack_from(endian + "I", cab, 20)[0]
+    while True:
+        rec = fh.read(16)
+        if len(rec) < 16:
+            return
+        caplen = struct.unpack(endian + "IIII", rec)[2]
+        frame = fh.read(min(caplen, 65535))
+        if len(frame) < caplen:
+            fh.seek(caplen - len(frame), 1)
+        r = _endpoint_trama(frame, linktype)
+        if r:
+            yield r
+
+
+def _leer_tramas_pcapng(fh):
+    import struct
+    fh.seek(0)
+    linktype = None
+    while True:
+        cab = fh.read(8)
+        if len(cab) < 8:
+            return
+        tipo, total = struct.unpack("<II", cab)
+        if total < 16:
+            return
+        cuerpo = fh.read(total - 12)
+        fh.read(4)
+        if tipo == 0x0A0D0D0A and len(cuerpo) >= 16:
+            bo = struct.unpack_from("<I", cuerpo, 0)[0]
+            if bo != 0x1A2B3C4D:      # byte order inverso: no lo sé leer
+                return
+        if tipo == 0x00000001 and len(cuerpo) >= 2:
+            linktype = struct.unpack_from("<H", cuerpo, 0)[0]
+        elif tipo == 0x00000003 and linktype is not None and cuerpo:
+            # Simple Packet Buffer (hcxdumptool): datos sin caplen explícito
+            r = _endpoint_trama(cuerpo, linktype)
+            if r:
+                yield r
+        elif tipo == 0x00000006 and linktype is not None and len(cuerpo) >= 20:
+            caplen = struct.unpack_from("<I", cuerpo, 12)[0]
+            r = _endpoint_trama(cuerpo[20:20 + caplen], linktype)
+            if r:
+                yield r
+
+
+def _endpoint_pcap(ruta):
+    with open(ruta, "rb") as fh:
+        cab = fh.read(4)
+        fh.seek(0)
+        lector = (_leer_tramas_pcapng(fh) if cab == b"\x0a\x0d\x0d\x0a"
+                  else _leer_tramas_pcap(fh))
+        mejor = None
+        for r in lector:
+            mejor = _mejor(mejor, r)
+            if mejor is not None and mejor[0] == 1:
+                break
+        if mejor is None:
+            return None
+        return mejor[1], mejor[2], mejor[3]
+
+
+def _endpoint_hccapx(ruta):
+    import struct
+    with open(ruta, "rb") as fh:
+        datos = fh.read(196)
+    if len(datos) < 56 or datos[:4] != b"HCPX":
+        return None
+    largo_ssid = datos[43]
+    essid = _limpiar_ssid(datos[11:11 + min(largo_ssid, 32)]) or "-"
+    return essid, _mac_hex(datos[44:50]), "-"
+
+
+def _endpoint_22000(ruta):
+    try:
+        primera = open(ruta, encoding="utf-8", errors="replace").readline()
+    except OSError:
+        return None
+    campos = primera.strip().split("*")
+    if len(campos) < 6 or campos[0] != "WPA":
+        return None
+    bssid = campos[3]
+    if len(bssid) == 12:
+        bssid = ":".join(bssid[i:i + 2] for i in range(0, 12, 2))
+    # WPA*01*pmkid*MAC_AP*MAC_STA*ESSID   y
+    # WPA*02*mic*MAC_AP*MAC_STA*ESSID*ANONCE*EAPOL[*pic]
+    raw = campos[5] if len(campos) > 5 else ""
+    if raw and len(raw) >= 4 and len(raw) % 2 == 0 \
+            and all(c in "0123456789abcdefABCDEF" for c in raw):
+        try:
+            dec = bytes.fromhex(raw)
+            if all(32 <= b < 127 for b in dec):   # hcx hex-encodea el SSID
+                raw = dec
+        except ValueError:
+            pass
+    essid = _limpiar_ssid(raw if isinstance(raw, bytes)
+                          else raw.encode()) or "-"
+    return essid, bssid, "-"
+
+
+def endpoint_captura(ruta):
+    """(essid, bssid, canal) de una captura; None si no es reconocible."""
+    import struct as _struct
+    ruta = str(ruta)
+    bajo = ruta.lower()
+    try:
+        if bajo.endswith(".22000"):
+            return _endpoint_22000(ruta)
+        if bajo.endswith(".hccapx"):
+            return _endpoint_hccapx(ruta)
+        if bajo.endswith((".cap", ".pcap", ".pcapng", ".ivs", ".wpacc")):
+            return _endpoint_pcap(ruta)
+    except (OSError, IndexError, ValueError, _struct.error):
+        return None
+    return None
+
+
+def endpoints_capturas(directorio, recursivo=False):
+    """Imprime ruta<TAB>ESSID<TAB>BSSID<TAB>canal por cada captura."""
+    dir_ = Path(directorio).expanduser()
+    if not dir_.is_dir():
+        raise ValueError(t("wifi.validas.missing_dir",
+                           "directorio inexistente: {d}", d=dir_))
+    sufijos = (".cap", ".pcap", ".pcapng", ".ivs", ".hccapx", ".22000",
+               ".wpacc")
+    caminante = dir_.rglob if recursivo else dir_.glob
+    archivos = sorted(p for p in caminante("*")
+                      if p.is_file() and p.suffix.lower() in sufijos)
+    for f in archivos:
+        e = endpoint_captura(f)
+        if e:
+            print(f"{f}\t{e[0]}\t{e[1]}\t{e[2]}")
+    return 0 if archivos else 3
+
+
 def capturas_validas(directorio, seco=False, lista=False, recursivo=False):
     """Lista sólo las capturas que producen un 22000 utilizable.
 
@@ -2137,6 +2354,10 @@ def main():
     validas_parser.add_argument("--recursivo", action="store_true",
                                 help="incluir subdirectorios")
     validas_parser.add_argument("--dry-run", action="store_true")
+    endpoints_parser = sub.add_parser("wifi-endpoints")
+    endpoints_parser.add_argument("--directorio",
+                                  default=str(_home_usuario() / "capturas_wifi"))
+    endpoints_parser.add_argument("--recursivo", action="store_true")
     krack_parser = sub.add_parser("wifi-krack")
     krack_parser.add_argument("--dry-run", action="store_true")
     pins_parser = sub.add_parser("wps-pins")
@@ -2206,6 +2427,9 @@ def main():
             return capturas_validas(args.directorio, args.dry_run,
                                     lista=args.lista,
                                     recursivo=args.recursivo)
+        if args.accion == "wifi-endpoints":
+            return endpoints_capturas(args.directorio,
+                                      recursivo=args.recursivo)
         if args.accion == "wifi-krack":
             return krack(args.dry_run)
         if args.accion == "wps-pins":
