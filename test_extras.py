@@ -1027,6 +1027,24 @@ class ExtraTests(unittest.TestCase):
             self.assertIn("captura_nueva.cap", proceso.stdout)
             self.assertIn(str(elegida), proceso.stdout)
 
+    def test_navegar_lista_mas_de_cuarenta(self):
+        # v1.49.2: «head -40» recortaba la lista (116 capturas reales se
+        # veían como 40); la navegación debe mostrar y dejar elegir todas
+        with tempfile.TemporaryDirectory() as td:
+            base = os.stat(Path(td)).st_mtime
+            for n in range(1, 46):
+                f = Path(td) / f"c{n:02d}.cap"
+                f.write_bytes(b"pcap")
+                os.utime(f, (base + n, base + n))
+            entorno = dict(os.environ, XDG_STATE_HOME=td, AUDITORIA_DIR=td)
+            proceso = subprocess.run(
+                ["bash", str(AUDITOR), "--dry-run"],
+                input=f"2\n3\n1\nnavegar\n{td}\nn\n45\n1\nauto\n",
+                capture_output=True, text=True, timeout=60, env=entorno)
+            self.assertEqual(proceso.returncode, 0, proceso.stderr)
+            self.assertIn("c01.cap", proceso.stderr)  # el más antiguo, nº 45
+            self.assertIn(str(Path(td) / "c01.cap"), proceso.stdout)
+
     def test_navegar_filtro_validas_sin_ninguna_valida_sigue(self):
         # v1.49.1: contestar «s» al filtro con ficheros que no producen
         # 22000 debe avisar y seguir mostrando todas (no dejar el menú vacío)

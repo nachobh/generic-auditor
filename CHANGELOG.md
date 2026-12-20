@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.49.2] - 2026-12-20
+### Corregido
+- «navegar» recortaba la lista a 40 capturas (`head -40`): con 116 capturas
+  reales bajo ~/capturas_wifi sólo se veían y elegían las 40 más recientes.
+  Ahora se listan todas (test con 45 ficheros y elección de la nº 45).
+
 ## [1.49.1] - 2026-12-20
 ### Corregido
 - Casos guiados duplicados: `54)`/`55)` chocaban con bt-audit/bt-scan y las

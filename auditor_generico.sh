@@ -2,7 +2,7 @@
 set -uo pipefail
 export LC_ALL=C
 
-VERSION="1.49.1"
+VERSION="1.49.2"
 SCRIPT_DIR=$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")
 WL_DIR="${AUDITOR_WORDLISTS:-$SCRIPT_DIR/wordlists}"
 
@@ -663,7 +663,7 @@ navegar_capturas(){
   while IFS= read -r f; do ficheros+=("$f"); done < <(
     find "$dir" -type f \( -iname '*.cap' -o -iname '*.pcap' -o -iname '*.pcapng' \
       -o -iname '*.ivs' -o -iname '*.hccapx' -o -iname '*.22000' -o -iname '*.wpacc' \) \
-      -printf '%T@\t%p\n' 2>/dev/null | sort -rn | cut -f2- | head -40)
+      -printf '%T@\t%p\n' 2>/dev/null | sort -rn | cut -f2-)
   if [ "${#ficheros[@]}" -eq 0 ]; then { local _i18n_text=; t _i18n_text bash.navegar_capturas.captures_under 'no hay capturas bajo {dir}' dir "$dir"; err "$_i18n_text"; }; return 1; fi
   { local _i18n_text_a= _i18n_field_value=; printf -v _i18n_field_value %s "$dir"; t _i18n_text_a bash.navegar_capturas.captures_most_recent 'Capturas en {value} (más recientes primero):' value "$_i18n_field_value"; printf '%s\n' "$_i18n_text_a"; } >&2
   for f in "${ficheros[@]}"; do printf '  %d) %s\n' "$i" "$f" >&2; i=$((i+1)); done
