@@ -2,7 +2,7 @@
 set -uo pipefail
 export LC_ALL=C
 
-VERSION="1.48.0"
+VERSION="1.48.1"
 SCRIPT_DIR=$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")
 WL_DIR="${AUDITOR_WORDLISTS:-$SCRIPT_DIR/wordlists}"
 
@@ -3783,7 +3783,7 @@ guia_extra(){
           parametros+=(--inyector "$({ local _i18n_text=; t _i18n_text bash.guia_extra.multi_injector_iface 'Interfaz INYECTORA (monitor, distinta de la de captura)'; preguntar_interfaz_mon "$_i18n_text"; })");;
       esac
       parametros+=(--golpes "$({ local _i18n_text=; t _i18n_text bash.guia_extra.multi_total_bursts 'Desautenticaciones totales por objetivo (0 = repetir cada intervalo hasta el final de la captura)'; preguntar "$_i18n_text" 0; })")
-      parametros+=(--segundos "$({ local _i18n_text=; t _i18n_text bash.guia_extra.multi_capture_seconds 'Segundos de captura por objetivo (10-900)'; preguntar "$_i18n_text" 120; })");;
+      parametros+=(--segundos "$({ local _i18n_text=; t _i18n_text bash.guia_extra.multi_capture_seconds 'Segundos de captura por objetivo (10-1800)'; preguntar "$_i18n_text" 120; })");;
     44)
       tipo=wifi-mac
       parametros+=(--interfaz "$(preguntar_interfaz_wifi)")

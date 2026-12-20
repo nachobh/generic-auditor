@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.48.1] - 2026-12-20
+### Cambiado
+- `wifi-multi --segundos` admite hasta 1800 s (30 min) por objetivo: el tope
+  de 900 dejaba fuera la ventana de 20-30 min que el propio flujo de campaña
+  recomienda.
+
 ## [1.48.0] - 2026-12-19
 ### Añadido
 - `wifi-validas`: filtra un directorio de capturas y lista sólo las que

@@ -196,9 +196,9 @@ def _multi_uno(args, seco=False):
         raise ValueError(t("multi.invalid_bursts",
                            "--rafaga 1..50 y --golpes 0..200 (0 = repetir "
                            "cada intervalo hasta el final de la captura)"))
-    if not 10 <= args.segundos <= 900:
+    if not 10 <= args.segundos <= 1800:
         raise ValueError(t("multi.invalid_duration",
-                           "--segundos entre 10 y 900"))
+                           "--segundos entre 10 y 1800"))
     if args.golpes and args.rafaga > args.golpes:
         args.rafaga = args.golpes
     if args.interfaz == args.inyector:
@@ -389,7 +389,7 @@ def main(argv=None):
     m.add_argument("--intervalo", type=int, default=10,
                    help="segundos entre tandas y sondeo de handshake")
     m.add_argument("--segundos", type=int, default=120,
-                   help="presupuesto total de captura (10-900)")
+                   help="presupuesto total de captura (10-1800)")
     m.add_argument("--dry-run", action="store_true")
     args = p.parse_args(argv)
     try:
