@@ -205,5 +205,60 @@ class ClonWPA2(unittest.TestCase):
         self.assertIn("8-63", r.stderr)
 
 
+class DeduccionDeCsv(unittest.TestCase):
+    """Regresiones de la campaña de familias (v1.50.3): el ESSID del clon se
+    leía del campo 14 (vacío) en vez del 13, y la autodetección de cliente
+    para el deauth dirigido pescaba estaciones de OTROS BSSID (las «not
+    associated» que solo sondeaban el canal)."""
+
+    CSV = (
+        "BSSID, First time seen, Last time seen, channel, Speed, Privacy, "
+        "Cipher, Authentication, Power, # beacons, # IV, LAN IP, ID, ESSID\n"
+        "C8:98:28:7B:F3:80, 2026-12-20, 2026-12-20, 40, 866, WPA2, CCMP, PSK,"
+        " -78, 878, 0, 0.0.0.0, 0, DIGIFIBRA-PLUS-YtEu\n"
+        "\n\nStation MAC, First time seen, Last time seen, Power, # packets,"
+        " BSSID, Probed ESSIDs\n"
+        "00:AA:00:00:00:01, a, b, -50, 10, C8:98:28:7B:F3:80,\n"
+        "00:AA:00:00:00:02, a, b, -60, 5, (not associated),\n"
+        "00:AA:00:00:00:03, a, b, -70, 5, F0:81:75:68:B9:E6,\n"
+    )
+
+    def _carpeta(self, td):
+        from pathlib import Path
+        p = Path(td) / "wifi-multi_20261220-225618-01.csv"
+        p.write_text(self.CSV, encoding="utf-8")
+        return Path(td)
+
+    def test_essid_del_csv_usa_campo_13(self):
+        import extras_super
+        with tempfile.TemporaryDirectory() as td:
+            carpeta = self._carpeta(td)
+            # bssid en minúsculas también debe casar
+            self.assertEqual(
+                extras_super._essid_del_csv(carpeta, "c8:98:28:7b:f3:80"),
+                "DIGIFIBRA-PLUS-YtEu")
+
+    def test_clientes_filtran_por_bssid(self):
+        import extras_multi
+        with tempfile.TemporaryDirectory() as td:
+            carpeta = self._carpeta(td)
+            csv = carpeta / "wifi-multi_20261220-225618-01.csv"
+            self.assertEqual(
+                extras_multi._clientes_del_csv(str(csv), "C8:98:28:7B:F3:80"),
+                {"00:AA:00:00:00:01"})
+            # sin bssid sigue devolviendo todas (compatibilidad)
+            self.assertEqual(len(extras_multi._clientes_del_csv(str(csv))), 3)
+
+    def test_ultimo_cliente_no_pescaba_de_otro_ap(self):
+        import extras_super
+        with tempfile.TemporaryDirectory() as td:
+            carpeta = self._carpeta(td)
+            self.assertEqual(
+                extras_super._ultimo_cliente(carpeta, "C8:98:28:7B:F3:80"),
+                "00:AA:00:00:00:01")
+            self.assertIsNone(
+                extras_super._ultimo_cliente(carpeta, "10:C2:5A:F1:3D:48"))
+
+
 if __name__ == "__main__":
     unittest.main()

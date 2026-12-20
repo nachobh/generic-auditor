@@ -55,8 +55,13 @@ def _modo_monitor(interfaz):
     return "monitor" if "type monitor" in salida else None
 
 
-def _clientes_del_csv(ruta):
-    """MACs de estaciones asociadas al AP (sección Station del CSV)."""
+def _clientes_del_csv(ruta, bssid=None):
+    """MACs de estaciones asociadas al AP (sección Station del CSV).
+
+    Con `bssid`, solo las asociadas A ESE BSSID: airodump lista también
+    estaciones «(not associated)» que simplemente sondeaban el canal, y
+    esas no son objetivo válido de un deauth dirigido.
+    """
     clientes = set()
     try:
         lineas = Path(ruta).read_text(encoding="utf-8",
@@ -71,6 +76,9 @@ def _clientes_del_csv(ruta):
         if en_station and "," in linea:
             campos = [c.strip() for c in linea.split(",")]
             if BSSID_RE.match(campos[0] or ""):
+                if bssid and len(campos) > 5 and \
+                        campos[5].upper() != bssid.upper():
+                    continue
                 clientes.add(campos[0].upper())
     return clientes
 
@@ -273,7 +281,7 @@ def _multi_uno(args, seco=False):
         time.sleep(5)  # ventana mínima para ver asociados en el CSV
         csvs = sorted(base.parent.glob(base.name + "-*.csv"),
                       key=lambda p: p.stat().st_size if p.exists() else 0)
-        clientes = _clientes_del_csv(str(csvs[-1])) if csvs else set()
+        clientes = _clientes_del_csv(str(csvs[-1]), args.bssid) if csvs else set()
         if not clientes:
             print(t("multi.no_clients_warning",
                     "AVISO: 0 clientes asociados visibles en el canal; el "
@@ -350,6 +358,15 @@ def _multi_uno(args, seco=False):
         except (ProcessLookupError, PermissionError):
             pass
         _handshake(base, conversor, destino)  # vuelco final (fsync de airodump)
+    if os.geteuid() == 0 and os.environ.get("SUDO_UID"):
+        # los artefactos viven en el home del invocador: que pueda leerlos
+        uid = int(os.environ["SUDO_UID"])
+        gid = int(os.environ.get("SUDO_GID") or uid)
+        for f in base.parent.glob(base.name + "*"):
+            try:
+                os.chown(f, uid, gid)
+            except OSError:
+                pass
     real = _captura_real(base) or Path(str(base) + "-01.cap")
     if exito:
         print(t("multi.handshake_captured",

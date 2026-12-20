@@ -89,7 +89,7 @@ def _ultimo_cliente(carpeta, bssid):
     csvs = sorted(carpeta.glob("wifi-multi_*-*.csv")) + \
         sorted(carpeta.glob("wifi-super_*-*.csv"))
     for csv in reversed(csvs):
-        clientes = sorted(extras_multi._clientes_del_csv(str(csv)))
+        clientes = sorted(extras_multi._clientes_del_csv(str(csv), bssid))
         if clientes:
             return clientes[0]
     return None
@@ -106,10 +106,10 @@ def _essid_del_csv(carpeta, bssid):
         except OSError:
             continue
         for linea in lineas:
-            if linea.upper().startswith(bssid):
+            if linea.upper().startswith(bssid.upper()):
                 campos = [c.strip() for c in linea.split(",")]
-                if len(campos) > 14 and campos[14]:
-                    return campos[14]
+                if len(campos) > 13 and campos[13]:
+                    return campos[13]
     return ""
 
 

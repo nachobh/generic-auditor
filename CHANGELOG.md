@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.50.3] - 2026-12-20
+### Arreglado
+- Super fase 4: `_essid_del_csv` leía el ESSID del campo 14 del CSV de
+  airodump (siempre vacío) en vez del 13 y no normalizaba mayúsculas del
+  BSSID: con 0 clientes asociados el clon abortaba con «no he podido
+  deducir el ESSID» y la campaña entera moría con rc 2.
+- Autodetección de cliente para el deauth dirigido (fase 2 de wifi-super y
+  aviso de wifi-multi): `_clientes_del_csv` sumaba TODAS las estaciones de
+  la sección Station, incluidas las «(not associated)» que solo sondeaban
+  el canal y las asociadas a otros BSSID — llegó a proponer como cliente de
+  una DigiFibra de 5 GHz al de Cantando. Acepta ahora `bssid` opcional y
+  ambas llamadas lo pasan.
+- wifi-multi dejaba sus artefactos (`-01.cap/.csv/.22000`) como root 0600
+  en el home del invocador; ahora se ceden al `SUDO_UID` al terminar, como
+  el resto de modos.
+
 ## [1.50.2] - 2026-12-20
 ### Arreglado
 - `wifi-wpa3`: hcxdumptool >= 6.x no tiene `-o` y abortaba con usage error
