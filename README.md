@@ -538,6 +538,7 @@ passwords as test targets. `--dry-run` validates the plan without connecting.
 | `wifi-deauth` | `aireplay-ng -0` targeting a BSSID and optional client | disconnects clients to force a 4-way handshake; interrupts service for seconds |
 | `wifi-validas` | `hcxpcapngtool` over every .cap/.pcap/.pcapng in a directory | lists only the captures that yield a usable 22000 (PMKID/handshake counts per file), so the analyzer is never fed Raw 802.11 dead ends; rc 3 when none are analyzable |
 | `wifi-multi` | `airodump-ng` capture on one interface while a second local interface or a remote host over SSH fires the deauths | multi-attack: comma-separated `--bssid`/`--canal` lists attack several APs one after another; `--golpes 0` repeats bursts until the per-target capture window (`--segundos`) closes; the handshake is converted to `22000` automatically |
+| `wifi-super` | super-multiattack: 4-phase campaign over one AP chosen with `--ataques` (1 broadcast deauth+capture, 2 targeted deauth+capture, 3 PMKID, 4 MITM evil-twin+deauth) | phases run in order with a per-phase `--segundos` budget; phase 4 clones the network on a third (managed) interface — WPA2 with an invented key, no PMF — while the injector keeps deauthing the real AP; handshakes on the clone are captured and converted to `22000` |
 | `wifi-wps-scan` | passive `wash -a -j` for 10–1200 s | lists WPS APs, advertised lockout and manufacturer/model via WPS or MAC; sends no packets |
 | `wifi-monitor` | `airmon-ng`, or `ip`/`iw` if unavailable, on your own interface | enables/disables monitor mode; `--listar` lists interfaces and the default-route interface, which cannot be enabled without `--forzar`; disabling revives NetworkManager and reconnects, checking the final mode and returning 3 rather than success if still monitor; `--interfaz retrasar` (menu: `retrasar`) enables monitor mode only during the test, then restores/reconnects in a detached cycle surviving SSH loss |
 | `wifi-escanear` | `airodump-ng` for 5–1200 s, numbered by signal strength | leaves monitor mode enabled and remembers ESSID/BSSID/channel for every menu prompt |
@@ -623,6 +624,20 @@ is the capture DURATION per target; `--golpes 0` (the guided-menu default) keeps
 firing a burst of `--rafaga` deauths every `--intervalo` seconds until the window
 closes, making the capture time the only knob. A per-target `BSSID=rc` summary is
 printed at the end.
+
+`wifi-super` (alias `super-multiattack`) runs a phased campaign against one AP:
+`--ataques 1,2,3,4` picks which phases to run (comma separated, in the given order)
+and each phase behaves like its standalone mode with its own `--segundos` budget.
+Phase 1 is `wifi-multi` (broadcast deauth + capture). Phase 2 targets one client
+(`--cliente`, or auto-detected from the newest capture CSV) — PMF clients ignore
+broadcast deauths, targeted ones less easily. Phase 3 runs `wifi-pmkid` from the
+injector plane (hcxdumptool's protected frames are the PMF-aware path). Phase 4 is
+an evil-twin MITM: a third managed interface broadcasts a WPA2 clone of the network
+(invented key, `ieee80211w=0` — the clone never negotiates PMF) while the injector
+keeps firing broadcast and targeted deauths at the real AP; clients that roam to the
+clone negotiate a 4-way handshake captured on the clone's own interface (M1+M2 are
+convertible to `22000` even without knowing the real PSK). aireplay-ng can only send
+unencrypted deauths, so PMF coverage comes from phases 3 and 4, not from aireplay.
 
 `wifi-wps-scan` is passive. It marks APs as `sin bloqueo anunciado` (no advertised
 lockout) or `bloqueado` (locked), and suggests `wifi-wps-pin` for candidates. When

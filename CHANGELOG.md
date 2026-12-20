@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.49.0] - 2026-12-20
+### Añadido
+- `wifi-super` (alias `super-multiattack`): campaña de 4 fases sobre un AP con
+  `--ataques` separado por comas — 1) deauth broadcast + captura (wifi-multi),
+  2) deauth dirigido al cliente + captura (cliente autodetectable del último
+  CSV), 3) PMKID con hcxdumptool desde el inyector, 4) MITM: clon WPA2 de la red
+  en una tercera interfaz managed (`--twin-interfaz`, `--twin-ssid`,
+  `--twin-clave`; sin PMF) con deauths broadcast y dirigidos en paralelo y
+  captura del handshake en la interfaz del clon. Presupuesto `--segundos` por
+  fase. Menú guiado: caso 55 y opción 7 del submenú Ataque WPA.
+- `wifi-evil-twin --clave`: clon WPA2-PSK (antes solo abierto) con
+  `ieee80211w=0`; los handshakes M1+M2 entrantes son convertibles offline.
+
 ## [1.48.1] - 2026-12-20
 ### Cambiado
 - `wifi-multi --segundos` admite hasta 1800 s (30 min) por objetivo: el tope
