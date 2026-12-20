@@ -546,8 +546,8 @@ passwords as test targets. `--dry-run` validates the plan without connecting.
 | `wpsplinter-probar` | continuation fragments overflowing reassembly, 1–5 strikes | generic probe with real DoS risk; classifies HEALTHY/WPS_SILENT/SIN_BALIZAS after each strike |
 | `firmware-yara` | Kaiser rules on router firmware, extracting zip/7z/squashfs | static model/vendor triage; VULN_ points to a vulnerable path, not proof of absence |
 | `wifi-wep` | IV capture (airodump) + crack (aircrack-ng -a 1) | legacy WEP; full report in the capture directory |
-| `wifi-kr00k` | Kr00k (CVE-2019-15122): deauth + capture, then test every protected frame against an all-zero CCMP key with MIC verification (native `ccmp.py`, validated against the IEEE Annex G.3 vector) | per-device verdict, no offline hash; `--captura F` analyzes an existing pcap without touching the air |
-| `wifi-wpa3` | targeted (`hcxdumptool -o BSSID`) SAE/EAPOL capture + hcxpcapngtool | produces `.22000` for `--tipo wifi`; reports whether SAE was seen. hcxdumptool performs its own SAE handshake against the AP, so a PMF-protected client that ignores deauths (WPA3 transition mode) can still be cracked offline with `hashcat -m 22000` — the practical answer when `wifi-deauth` bounces off 802.11w. PMKID capture (`wifi-pmkid`) also works on SAE APs |
+| `wifi-kr00k` | Kr00k (CVE-2019-15122): deauth + capture, then test every protected frame against an all-zero CCMP key with MIC verification (native `ccmp.py`, validated against the IEEE Annex G.3 vector) | per-device verdict, no offline hash; `--captura F` analyzes an existing pcap without touching the air; also reachable as option 7 of the WPA submenu |
+| `wifi-wpa3` | targeted (BPF filter `wlan addr3 BSSID` via `--bpf=`; hcxdumptool ≥ 6.x has no `-o`) SAE/EAPOL capture + hcxpcapngtool | produces `.22000` for `--tipo wifi`; reports whether SAE was seen. hcxdumptool performs its own SAE handshake against the AP, so a PMF-protected client that ignores deauths (WPA3 transition mode) can still be cracked offline with `hashcat -m 22000` — the practical answer when `wifi-deauth` bounces off 802.11w. PMKID capture (`wifi-pmkid`) also works on SAE APs |
 | `wifi-evil-twin` | open clone with hostapd+dnsmasq on the managed interface | counts unsolicited associations (KARMA/evil-twin exposure); interrupts this machine's WiFi |
 | `wifi-evil-capture` | clones ESSID+**BSSID** with dummy WPA2-PSK, deauthenticates with aireplay and captures in a simultaneous monitor VIF | collects clients' retry handshakes as `.22000`; offers immediate cracking |
 | `wifi-enterprise` | airodump sweep filtering AUTH=MGT | detects 802.1X APs and guides eaphammer (hashcat -m 5500), without automation |
@@ -573,7 +573,7 @@ passwords as test targets. `--dry-run` validates the plan without connecting.
 ### WPA3: what is covered, and what is deliberately not
 
 Covered by the kit: **SAE handshake capture** (`wifi-wpa3`, now targeted with
-`hcxdumptool -o`) and **SAE PMKID** (`wifi-pmkid`) — both feed `hashcat -m
+`--bpf=` target filter) and **SAE PMKID** (`wifi-pmkid`) — both feed `hashcat -m
 22000`, which also cracks WPA3-SAE (slower than WPA2: each candidate costs
 several group operations). This is the practical route against a WPA3
 transition-mode network whose client negotiates PMF and ignores every

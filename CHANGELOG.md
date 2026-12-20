@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.50.2] - 2026-12-20
+### Arreglado
+- `wifi-wpa3`: hcxdumptool >= 6.x no tiene `-o` y abortaba con usage error
+  (la captura SAE no llegaba a empezar). El objetivo se fija ahora con un
+  filtro BPF compilado por tcpdump (`wlan addr3 <bssid>` → `--bpf=`), como
+  recomienda la ayuda oficial de hcxdumptool.
+- Super-multiataque: la fase 6 (Kr00k) fallaba con «captura vacía» si las
+  fases 1-2 no se habían lanzado, porque la interfaz monitor de captura no
+  existía. Ahora `_reasegurar_monitor` la crea desde la base (y la marca
+  no-gestionada en NetworkManager antes de nacer).
+- `wifi-kr00k`: el import de `ccmp` era de nivel superior y tumbaba TODOS
+  los modos de extras_wifi bajo sudo si `python3-cryptography` no estaba
+  instalado sistema-wide. Ahora es perezivo y solo de kr00k, con mensaje
+  claro del paquete que falta.
+- `wifi-kr00k --dry-run` sin `--inyector`: el plan decía «deauth» cuando no
+  se envía ninguno (ahora «captura pasiva … (sin deauth)»).
+
+### Añadido
+- `wifi-kr00k` lanzable por separado: `--tipo wifi-kr00k` (CLI) y opción 7
+  «Kr00k» en el submenú WPA (caso guiado 60; cliente e inyector opcionales).
+
 ## [1.50.1] - 2026-12-20
 ### Añadido
 - «navegar»: tras el filtro de capturas válidas, el prompt de selección

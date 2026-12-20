@@ -167,6 +167,7 @@ def _fase_kr00k(args, cliente=None, seco=False):
         print("  " + " ".join(orden))
         return 0
     try:
+        _reasegurar_monitor(args.interfaz)  # las fases 1-2 pueden no haberse
         return subprocess.run(orden, timeout=args.segundos + 240,
                               check=False).returncode
     except (OSError, subprocess.SubprocessError):
@@ -175,14 +176,30 @@ def _fase_kr00k(args, cliente=None, seco=False):
 
 
 def _reasegurar_monitor(interfaz):
-    """Tras hcxdumptool la interfaz puede quedar fuera de monitor."""
-    if extras_multi._modo_monitor(interfaz) != "monitor":
-        iw = shutil.which("iw") or shutil.which("iw", path="/usr/sbin")
-        if iw:
-            subprocess.run([iw, "dev", interfaz, "set", "type", "monitor"],
-                           capture_output=True, timeout=15, check=False)
-            subprocess.run(["ip", "link", "set", interfaz, "up"],
-                           capture_output=True, timeout=15, check=False)
+    """Tras hcxdumptool la interfaz puede quedar fuera de monitor; y si las
+    fases 1-2 no se han lanzado, puede que ni exista (crearla desde la base)."""
+    if extras_multi._modo_monitor(interfaz) == "monitor":
+        return
+    iw = shutil.which("iw") or shutil.which("iw", path="/usr/sbin:/sbin")
+    if not iw:
+        return
+    ausente = subprocess.run([iw, "dev", interfaz, "info"],
+                             capture_output=True, timeout=10,
+                             check=False).returncode != 0
+    if ausente and interfaz.endswith("mon"):
+        base = interfaz[:-3]
+        nmcli = shutil.which("nmcli")
+        if nmcli:  # que NetworkManager no se quede la interfaz al nacer
+            subprocess.run([nmcli, "device", "set", interfaz, "managed",
+                            "no"], capture_output=True, timeout=15,
+                           check=False)
+        subprocess.run([iw, "dev", base, "interface", "add", interfaz,
+                        "type", "monitor"], capture_output=True,
+                       timeout=15, check=False)
+    subprocess.run([iw, "dev", interfaz, "set", "type", "monitor"],
+                   capture_output=True, timeout=15, check=False)
+    subprocess.run(["ip", "link", "set", interfaz, "up"],
+                   capture_output=True, timeout=15, check=False)
 
 
 def _fase_mitm(args, cliente, seco):

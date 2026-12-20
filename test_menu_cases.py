@@ -24,10 +24,17 @@ class CasosUnicos(unittest.TestCase):
         self.assertRegex(SH, r"(?m)^    58\)\s*\n\s*tipo=wifi-validas")
         self.assertRegex(SH, r"(?m)^    59\)\s*\n\s*tipo=wifi-super")
 
+    def test_kr00k_tiene_caso_propio(self):
+        # v1.50.2: wifi-kr00k lanzable por separado (caso guiado 60)
+        self.assertRegex(SH, r"(?m)^    60\)\s*\n\s*tipo=wifi-kr00k")
+
 
 class SubmenuWPA(unittest.TestCase):
     def test_super_es_opcion_seis(self):
         self.assertIn("6) ejecutar_ronda 59;;", SH)
+
+    def test_kr00k_es_opcion_siete(self):
+        self.assertIn("7) ejecutar_ronda 60;;", SH)
 
     def test_filtro_fuera_del_submenu(self):
         # el filtro ya no es opción del submenú: nada apunta al caso 58
