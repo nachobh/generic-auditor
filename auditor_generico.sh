@@ -2,7 +2,7 @@
 set -uo pipefail
 export LC_ALL=C
 
-VERSION="1.49.0"
+VERSION="1.49.1"
 SCRIPT_DIR=$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")
 WL_DIR="${AUDITOR_WORDLISTS:-$SCRIPT_DIR/wordlists}"
 
@@ -667,6 +667,23 @@ navegar_capturas(){
   if [ "${#ficheros[@]}" -eq 0 ]; then { local _i18n_text=; t _i18n_text bash.navegar_capturas.captures_under 'no hay capturas bajo {dir}' dir "$dir"; err "$_i18n_text"; }; return 1; fi
   { local _i18n_text_a= _i18n_field_value=; printf -v _i18n_field_value %s "$dir"; t _i18n_text_a bash.navegar_capturas.captures_most_recent 'Capturas en {value} (más recientes primero):' value "$_i18n_field_value"; printf '%s\n' "$_i18n_text_a"; } >&2
   for f in "${ficheros[@]}"; do printf '  %d) %s\n' "$i" "$f" >&2; i=$((i+1)); done
+  if { local _i18n_text=; t _i18n_text bash.navegar_capturas.filter_valid '¿Filtrar sólo las que producen hash válido (tarda unos segundos por fichero)?'; confirmar "$_i18n_text" \
+; }; then
+    local -a validas=() filtradas=()
+    while IFS= read -r f; do validas+=("$f"); done < <(
+      python3 "$SCRIPT_DIR/extras_wifi.py" wifi-validas --directorio "$dir" --lista --recursivo 2>/dev/null)
+    for f in "${ficheros[@]}"; do
+      for v in "${validas[@]}"; do [ "$f" = "$v" ] && { filtradas+=("$f"); break; }; done
+    done
+    if [ "${#filtradas[@]}" -gt 0 ]; then
+      ficheros=("${filtradas[@]}")
+      { local _i18n_text_a= _i18n_field_value=; printf -v _i18n_field_value %s "${#ficheros[@]}"; t _i18n_text_a bash.navegar_capturas.filtered_count 'Sólo {value} producen hash válido:' value "$_i18n_field_value"; printf '%s\n' "$_i18n_text_a"; } >&2
+      i=1
+      for f in "${ficheros[@]}"; do printf '  %d) %s\n' "$i" "$f" >&2; i=$((i+1)); done
+    else
+      { local _i18n_text=; t _i18n_text bash.navegar_capturas.filter_none 'ninguna captura pasó el filtro; mostrando todas'; err "$_i18n_text"; }
+    fi
+  fi
   sel=$({ local _i18n_text=; t _i18n_text bash.navegar_capturas.capture_number 'Número de captura'; preguntar "$_i18n_text" 1; }) || return 141
   if ! [[ "$sel" =~ ^[0-9]+$ ]] || [ "$sel" -lt 1 ] || [ "$sel" -gt "$i" ]; then
     { local _i18n_text=; t _i18n_text bash.navegar_capturas.number_out_range 'número fuera de rango'; err "$_i18n_text"; }; return 2
@@ -2361,7 +2378,7 @@ menu_wpa(){
   local opcion
   while true; do
     { local _i18n_text_a= _i18n_text_b=; t _i18n_text_a menu.tarjeta_wifi.wi_fi WiFi; t _i18n_text_b menu.wifi.wpa_attack 'Ataque WPA'; printf '\n=== %s · %s ===\n' "$_i18n_text_a" "$_i18n_text_b"; }
-    { local _i18n_text_a= _i18n_text_b= _i18n_text_c= _i18n_text_d= _i18n_text_e= _i18n_text_f= _i18n_text_g= _i18n_text_h=; t _i18n_text_a menu.wpa.analyze_capture_hash 'Analizar captura o hash WPA'; t _i18n_text_b menu.wpa.directed_capture_deauthentication 'Captura dirigida (con desautenticación)'; t _i18n_text_c menu.wpa.targeted_pmkid_capture 'Captura PMKID dirigida'; t _i18n_text_d menu.wpa.deauthentication 'Desautenticación'; t _i18n_text_e menu.wpa.multi_attack 'Multi-ataque: captura aquí + deauth desde otra interfaz o por SSH'; t _i18n_text_f menu.wpa.filter_valid_captures 'Filtrar capturas con hash válido'; t _i18n_text_g menu.wpa.super_multi_attack 'Super-multiataque: elige fases (deauth, dirigido, PMKID, MITM clon)'; t _i18n_text_h menu.tarjeta_wifi.return Volver; printf '  1) %s\n  2) %s\n  3) %s\n  4) %s\n  5) %s\n  6) %s\n  7) %s\n  0) %s\n' "$_i18n_text_a" "$_i18n_text_b" "$_i18n_text_c" "$_i18n_text_d" "$_i18n_text_e" "$_i18n_text_f" "$_i18n_text_g" "$_i18n_text_h"; }
+    { local _i18n_text_a= _i18n_text_b= _i18n_text_c= _i18n_text_d= _i18n_text_e= _i18n_text_f= _i18n_text_g=; t _i18n_text_a menu.wpa.analyze_capture_hash 'Analizar captura o hash WPA'; t _i18n_text_b menu.wpa.directed_capture_deauthentication 'Captura dirigida (con desautenticación)'; t _i18n_text_c menu.wpa.targeted_pmkid_capture 'Captura PMKID dirigida'; t _i18n_text_d menu.wpa.deauthentication 'Desautenticación'; t _i18n_text_e menu.wpa.multi_attack 'Multi-ataque: captura aquí + deauth desde otra interfaz o por SSH'; t _i18n_text_f menu.wpa.super_multi_attack 'Super-multiataque: elige fases (deauth, dirigido, PMKID, MITM clon)'; t _i18n_text_g menu.tarjeta_wifi.return Volver; printf '  1) %s\n  2) %s\n  3) %s\n  4) %s\n  5) %s\n  6) %s\n  0) %s\n' "$_i18n_text_a" "$_i18n_text_b" "$_i18n_text_c" "$_i18n_text_d" "$_i18n_text_e" "$_i18n_text_f" "$_i18n_text_g"; }
     mostrar_objetivo
     opcion=$({ local _i18n_text=; t _i18n_text menu.tarjeta_wifi.option 'Opción'; preguntar "$_i18n_text" 0; })
     case "$opcion" in
@@ -2371,8 +2388,7 @@ menu_wpa(){
       3) ejecutar_ronda 7;;
       4) ejecutar_ronda 13;;
       5) ejecutar_ronda 53;;
-      6) ejecutar_ronda 54;;
-      7) ejecutar_ronda 55;;
+      6) ejecutar_ronda 59;;
       *) { local _i18n_text=; t _i18n_text menu.tarjeta_wifi.unknown_option 'opción desconocida: {opcion}' opcion "$opcion"; err "$_i18n_text"; };;
     esac
   done
@@ -3746,7 +3762,7 @@ guia_extra(){
       [ -n "$clave_wifi" ] && parametros+=(--pass "$clave_wifi")
       ruta_guion=$({ local _i18n_text=; t _i18n_text bash.guia_extra.sh_script_generate 'Guion .sh a generar (vacío = ~/wifi-<ssid>.sh)'; preguntar "$_i18n_text" ''; })
       [ -n "$ruta_guion" ] && parametros+=(--script "$ruta_guion");;
-    54)
+    58)
       tipo=wifi-validas
       parametros+=(--directorio "$({ local _i18n_text=; t _i18n_text bash.guia_extra.validas_directory 'Directorio de capturas a filtrar'; preguntar "$_i18n_text" "$HOME/capturas_wifi"; })")
       ;;
@@ -3786,7 +3802,7 @@ guia_extra(){
       esac
       parametros+=(--golpes "$({ local _i18n_text=; t _i18n_text bash.guia_extra.multi_total_bursts 'Desautenticaciones totales por objetivo (0 = repetir cada intervalo hasta el final de la captura)'; preguntar "$_i18n_text" 0; })")
       parametros+=(--segundos "$({ local _i18n_text=; t _i18n_text bash.guia_extra.multi_capture_seconds 'Segundos de captura por objetivo (10-1800)'; preguntar "$_i18n_text" 120; })");;
-    55)
+    59)
       tipo=wifi-super
       ataques_super=$({ local _i18n_text=; t _i18n_text bash.guia_extra.super_phases 'Fases a lanzar, separadas por comas: 1) deauth+captura 2) deauth dirigido+captura 3) PMKID 4) MITM clon+deauth'; preguntar "$_i18n_text" '1,2,3,4'; })
       parametros+=(--ataques "$ataques_super")

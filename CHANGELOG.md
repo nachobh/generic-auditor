@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.49.1] - 2026-12-20
+### Corregido
+- Casos guiados duplicados: `54)`/`55)` chocaban con bt-audit/bt-scan y las
+  opciones «Filtrar capturas» y «Super-multiataque» del submenú Ataque WPA
+  ejecutaban Bluetooth. `wifi-validas` pasa al caso 58 y `wifi-super` al 59
+  (opción 6 del submenú); test de regresión de unicidad de casos.
+### Cambiado
+- El filtro de capturas válidas vive ahora en «navegar» (dentro de Analizar
+  captura): tras listar los ficheros pregunta si quedarse sólo con las que
+  producen hash válido (`wifi-validas --lista --recursivo`).
+
 ## [1.49.0] - 2026-12-20
 ### Añadido
 - `wifi-super` (alias `super-multiattack`): campaña de 4 fases sobre un AP con

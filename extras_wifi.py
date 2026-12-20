@@ -1992,11 +1992,13 @@ def evil_capture(interfaz, ssid, bssid, canal, segundos=90, seco=False):
         _ceder(carpeta)
 
 
-def capturas_validas(directorio, seco=False):
+def capturas_validas(directorio, seco=False, lista=False, recursivo=False):
     """Lista sólo las capturas que producen un 22000 utilizable.
 
     El conversor falla sin contexto sobre capturas 'Raw 802.11' sin EAPOL ni
-    PMKID: este filtro evita probar fichero a fichero desde el analizador."""
+    PMKID: este filtro evita probar fichero a fichero desde el analizador.
+    Con lista=True imprime sólo las rutas válidas (una por línea, para
+    consumo por el menú); con recursivo=True baja a subdirectorios."""
     conversor = shutil.which("hcxpcapngtool")
     if not conversor:
         raise ValueError(t("wifi.validas.missing_hcx",
@@ -2005,10 +2007,10 @@ def capturas_validas(directorio, seco=False):
     if not dir_.is_dir():
         raise ValueError(t("wifi.validas.missing_dir",
                            "directorio inexistente: {d}", d=dir_))
-    archivos = sorted(p for p in dir_.iterdir()
-                      if p.is_file()
-                      and p.suffix.lower() in (".cap", ".pcap", ".pcapng",
-                                               ".hccapx"))
+    sufijos = (".cap", ".pcap", ".pcapng", ".hccapx")
+    caminante = dir_.rglob if recursivo else dir_.glob
+    archivos = sorted(p for p in caminante("*")
+                      if p.is_file() and p.suffix.lower() in sufijos)
     if not archivos:
         raise ValueError(t("wifi.validas.no_captures",
                            "ningún .cap/.pcap/.pcapng en {d}", d=dir_))
@@ -2035,15 +2037,19 @@ def capturas_validas(directorio, seco=False):
                         eapol += 1
         if pmkid or eapol:
             validas += 1
-            print(t("wifi.validas.valid_ok",
-                    "{f}: {n} hash/es válido/s ({p} PMKID, {e} handshake)",
-                    f=f.name, n=pmkid + eapol, p=pmkid, e=eapol))
-        else:
+            if lista:
+                print(f)
+            else:
+                print(t("wifi.validas.valid_ok",
+                        "{f}: {n} hash/es válido/s ({p} PMKID, {e} handshake)",
+                        f=f.name, n=pmkid + eapol, p=pmkid, e=eapol))
+        elif not lista:
             print(t("wifi.validas.valid_no",
                     "{f}: sin hash válido (Raw 802.11 sin EAPOL/PMKID)",
                     f=f.name))
-    print(t("wifi.validas.summary",
-            "{v} de {t} capturas son analizables", v=validas, t=len(archivos)))
+    if not lista:
+        print(t("wifi.validas.summary",
+                "{v} de {t} capturas son analizables", v=validas, t=len(archivos)))
     return 0 if validas else 3
 
 
@@ -2125,6 +2131,11 @@ def main():
     validas_parser = sub.add_parser("wifi-validas")
     validas_parser.add_argument("--directorio",
                                 default=str(_home_usuario() / "capturas_wifi"))
+    validas_parser.add_argument("--lista", action="store_true",
+                                help="imprimir sólo las rutas válidas "
+                                     "(una por línea)")
+    validas_parser.add_argument("--recursivo", action="store_true",
+                                help="incluir subdirectorios")
     validas_parser.add_argument("--dry-run", action="store_true")
     krack_parser = sub.add_parser("wifi-krack")
     krack_parser.add_argument("--dry-run", action="store_true")
@@ -2192,7 +2203,9 @@ def main():
             return evil_capture(args.interfaz, args.ssid, args.bssid,
                                 args.canal, args.segundos, args.dry_run)
         if args.accion == "wifi-validas":
-            return capturas_validas(args.directorio, args.dry_run)
+            return capturas_validas(args.directorio, args.dry_run,
+                                    lista=args.lista,
+                                    recursivo=args.recursivo)
         if args.accion == "wifi-krack":
             return krack(args.dry_run)
         if args.accion == "wps-pins":

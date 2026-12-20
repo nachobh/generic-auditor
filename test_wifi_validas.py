@@ -78,6 +78,35 @@ class CapturasValidasTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertIn("ensayo", buf.getvalue())
 
+    def test_lista_recursiva_solo_rutas_validas(self):
+        sub = self.dir / "sub"
+        sub.mkdir()
+        (sub / "buena-sub.cap").write_bytes(b"\x00")
+        buf = io.StringIO()
+        with mock.patch.dict(os.environ, {"AUDITOR_IDIOMA": "es"}), \
+                redirect_stdout(buf):
+            rc = extras_wifi.capturas_validas(str(self.dir), lista=True,
+                                              recursivo=True)
+        lineas = buf.getvalue().splitlines()
+        self.assertEqual(rc, 0)
+        self.assertEqual(
+            sorted(Path(x).name for x in lineas),
+            ["buena-sub.cap", "buena.cap", "solo-pmkid.cap"])
+        self.assertTrue(all("/" in x for x in lineas))  # rutas completas
+        self.assertNotIn("analizables", buf.getvalue())
+
+    def test_lista_sin_recursivo_ignora_subdirectorios(self):
+        sub = self.dir / "sub"
+        sub.mkdir()
+        (sub / "buena-sub.cap").write_bytes(b"\x00")
+        buf = io.StringIO()
+        with mock.patch.dict(os.environ, {"AUDITOR_IDIOMA": "es"}), \
+                redirect_stdout(buf):
+            extras_wifi.capturas_validas(str(self.dir), lista=True)
+        lineas = buf.getvalue().splitlines()
+        self.assertEqual([Path(x).name for x in lineas],
+                         ["buena.cap", "solo-pmkid.cap"])
+
 
 if __name__ == "__main__":
     unittest.main()

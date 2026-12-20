@@ -1021,11 +1021,25 @@ class ExtraTests(unittest.TestCase):
             entorno = dict(os.environ, XDG_STATE_HOME=td, AUDITORIA_DIR=td)
             proceso = subprocess.run(
                 ["bash", str(AUDITOR), "--dry-run"],
-                input=f"2\n3\n1\nnavegar\n{td}\n1\n1\nauto\n",
+                input=f"2\n3\n1\nnavegar\n{td}\nn\n1\n1\nauto\n",
                 capture_output=True, text=True, timeout=40, env=entorno)
             self.assertEqual(proceso.returncode, 0, proceso.stderr)
             self.assertIn("captura_nueva.cap", proceso.stdout)
             self.assertIn(str(elegida), proceso.stdout)
+
+    def test_navegar_filtro_validas_sin_ninguna_valida_sigue(self):
+        # v1.49.1: contestar «s» al filtro con ficheros que no producen
+        # 22000 debe avisar y seguir mostrando todas (no dejar el menú vacío)
+        with tempfile.TemporaryDirectory() as td:
+            cap = Path(td) / "basura.pcap"
+            cap.write_bytes(b"no es wifi")
+            entorno = dict(os.environ, XDG_STATE_HOME=td, AUDITORIA_DIR=td)
+            proceso = subprocess.run(
+                ["bash", str(AUDITOR), "--dry-run"],
+                input=f"2\n3\n1\nnavegar\n{td}\ns\n1\n1\nauto\n",
+                capture_output=True, text=True, timeout=60, env=entorno)
+            self.assertEqual(proceso.returncode, 0, proceso.stderr)
+            self.assertIn("basura.pcap", proceso.stdout)
 
     def test_php_checklist_y_auditoria_dry_run(self):
         proceso = subprocess.run(
