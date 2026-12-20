@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.50.1] - 2026-12-20
+### Añadido
+- «navegar»: tras el filtro de capturas válidas, el prompt de selección
+  admite la respuesta «eliminar»: borra las capturas no válidas (las que no
+  producen hash), vuelve a listar las restantes y entonces se elige el
+  objetivo por número. Sin filtrar antes, «eliminar» avisa y no toca nada.
+
 ## [1.50.0] - 2026-12-20
 ### Añadido
 - El super-multiataque pasa de 4 a 6 fases:

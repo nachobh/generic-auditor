@@ -1059,6 +1059,41 @@ class ExtraTests(unittest.TestCase):
             self.assertEqual(proceso.returncode, 0, proceso.stderr)
             self.assertIn("basura.pcap", proceso.stdout)
 
+    def test_navegar_eliminar_invalidas(self):
+        # v1.50.1: tras el filtro, responder «eliminar» borra las no válidas
+        # y vuelve a listar; luego se elige objetivo con normalidad
+        with tempfile.TemporaryDirectory() as td:
+            bin_dir = Path(td) / "bin"
+            bin_dir.mkdir()
+            stub = bin_dir / "hcxpcapngtool"
+            stub.write_text(
+                '#!/usr/bin/env bash\n'
+                'prev=""; out=""; inp=""\n'
+                'for a in "$@"; do [[ "$prev" == "-o" ]] && out="$a"; '
+                'prev="$a"; inp="$a"; done\n'
+                '[[ -n "$out" ]] && { if grep -qa VALIDA "$inp"; then '
+                'echo "WPA*02*aa*10c25af13d48*00f62047f865*'
+                '43616e74616e646f*11*22" > "$out"; else : > "$out"; fi; }\n'
+                'exit 0\n', encoding="utf-8")
+            stub.chmod(0o755)
+            valida = Path(td) / "valida.cap"
+            valida.write_bytes(b"VALIDA")
+            basura = Path(td) / "basura.cap"
+            basura.write_bytes(b"no")
+            entorno = dict(os.environ, XDG_STATE_HOME=td, AUDITORIA_DIR=td,
+                           PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+            proceso = subprocess.run(
+                ["bash", str(AUDITOR), "--dry-run"],
+                input=f"2\n3\n1\nnavegar\n{td}\ns\neliminar\n1\n1\nauto\n",
+                capture_output=True, text=True, timeout=60, env=entorno)
+            self.assertEqual(proceso.returncode, 0, proceso.stderr)
+            self.assertFalse(basura.exists(), "la no válida debía borrarse")
+            self.assertTrue(valida.exists(), "la válida debía conservarse")
+            self.assertIn("eliminadas 1", proceso.stderr)
+            # tras borrar se vuelve a listar y la válida sigue numerada
+            self.assertRegex(proceso.stderr, r"(?m)^\s+1\) .*valida\.cap")
+            self.assertIn(str(valida), proceso.stdout)
+
     def test_php_checklist_y_auditoria_dry_run(self):
         proceso = subprocess.run(
             ["bash", str(AUDITOR), "--modo", "php-checklist"],

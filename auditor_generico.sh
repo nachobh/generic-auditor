@@ -2,7 +2,7 @@
 set -uo pipefail
 export LC_ALL=C
 
-VERSION="1.50.0"
+VERSION="1.50.1"
 SCRIPT_DIR=$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")
 WL_DIR="${AUDITOR_WORDLISTS:-$SCRIPT_DIR/wordlists}"
 
@@ -656,27 +656,9 @@ preguntar_password(){
   printf '%s' "$r"
 }
 
-navegar_capturas(){
-  # lista numerada de capturas crackables bajo $1 (más recientes primero)
-  local dir=$1 f i=1 sel
-  local -a ficheros=()
-  while IFS= read -r f; do ficheros+=("$f"); done < <(
-    find "$dir" -type f \( -iname '*.cap' -o -iname '*.pcap' -o -iname '*.pcapng' \
-      -o -iname '*.ivs' -o -iname '*.hccapx' -o -iname '*.22000' -o -iname '*.wpacc' \) \
-      -printf '%T@\t%p\n' 2>/dev/null | sort -rn | cut -f2-)
-  if [ "${#ficheros[@]}" -eq 0 ]; then { local _i18n_text=; t _i18n_text bash.navegar_capturas.captures_under 'no hay capturas bajo {dir}' dir "$dir"; err "$_i18n_text"; }; return 1; fi
-  # endpoint (ESSID · BSSID · canal) por captura, leído de sus tramas; lo que
-  # no se pueda resolver (ficheros vacíos, bloques hcx sin tramas) sale sin nota
-  local -A ep=()
-  local ep_r ep_e ep_b ep_c ep_v
-  while IFS=$'\t' read -r ep_r ep_e ep_b ep_c; do
-    ep_v=$ep_e
-    [ "${ep_b:-}" != "-" ] && [ -n "${ep_b:-}" ] && ep_v="$ep_v · $ep_b"
-    [ "${ep_c:-}" != "-" ] && [ -n "${ep_c:-}" ] && ep_v="$ep_v · ch $ep_c"
-    ep["$ep_r"]="$ep_v"
-  done < <(python3 "$SCRIPT_DIR/extras_wifi.py" wifi-endpoints \
-             --directorio "$dir" --recursivo 2>/dev/null)
-  { local _i18n_text_a= _i18n_field_value=; printf -v _i18n_field_value %s "$dir"; t _i18n_text_a bash.navegar_capturas.captures_most_recent 'Capturas en {value} (más recientes primero):' value "$_i18n_field_value"; printf '%s\n' "$_i18n_text_a"; } >&2
+imprimir_capturas(){
+  # pinta ficheros[] numerado (err) con su endpoint anotado cuando se conoce
+  local f i=1
   for f in "${ficheros[@]}"; do
     if [ -n "${ep[$f]:-}" ]; then
       printf '  %d) %s  [%s]\n' "$i" "$f" "${ep[$f]}" >&2
@@ -685,32 +667,74 @@ navegar_capturas(){
     fi
     i=$((i+1))
   done
+}
+
+listar_capturas(){
+  # rellena ficheros[] + ep[] y pinta la lista numerada bajo $1; 1 si vacío
+  local dir=$1 f ep_r ep_e ep_b ep_c ep_v
+  ficheros=()
+  while IFS= read -r f; do ficheros+=("$f"); done < <(
+    find "$dir" -type f \( -iname '*.cap' -o -iname '*.pcap' -o -iname '*.pcapng' \
+      -o -iname '*.ivs' -o -iname '*.hccapx' -o -iname '*.22000' -o -iname '*.wpacc' \) \
+      -printf '%T@\t%p\n' 2>/dev/null | sort -rn | cut -f2-)
+  if [ "${#ficheros[@]}" -eq 0 ]; then return 1; fi
+  # endpoint (ESSID · BSSID · canal) por captura, leído de sus tramas; lo que
+  # no se pueda resolver (ficheros vacíos, bloques hcx sin tramas) sale sin nota
+  ep=()
+  while IFS=$'\t' read -r ep_r ep_e ep_b ep_c; do
+    ep_v=$ep_e
+    [ "${ep_b:-}" != "-" ] && [ -n "${ep_b:-}" ] && ep_v="$ep_v · $ep_b"
+    [ "${ep_c:-}" != "-" ] && [ -n "${ep_c:-}" ] && ep_v="$ep_v · ch $ep_c"
+    ep["$ep_r"]="$ep_v"
+  done < <(python3 "$SCRIPT_DIR/extras_wifi.py" wifi-endpoints \
+             --directorio "$dir" --recursivo 2>/dev/null)
+  { local _i18n_text_a= _i18n_field_value=; printf -v _i18n_field_value %s "$dir"; t _i18n_text_a bash.navegar_capturas.captures_most_recent 'Capturas en {value} (más recientes primero):' value "$_i18n_field_value"; printf '%s\n' "$_i18n_text_a"; } >&2
+  imprimir_capturas
+}
+
+navegar_capturas(){
+  # lista numerada de capturas crackables bajo $1 (más recientes primero);
+  # tras el filtro de válidas se puede responder «eliminar» para borrar las
+  # no válidas y volver a ver la lista, o un número para elegir objetivo
+  local dir=$1 f v sel es_v
+  local -a ficheros=() validas=() filtradas=() invalidas=()
+  local -A ep=()
+  listar_capturas "$dir" || { local _i18n_text=; t _i18n_text bash.navegar_capturas.captures_under 'no hay capturas bajo {dir}' dir "$dir"; err "$_i18n_text"; return 1; }
   if { local _i18n_text=; t _i18n_text bash.navegar_capturas.filter_valid '¿Filtrar sólo las que producen hash válido (tarda unos segundos por fichero)?'; confirmar "$_i18n_text" \
 ; }; then
-    local -a validas=() filtradas=()
     while IFS= read -r f; do validas+=("$f"); done < <(
       python3 "$SCRIPT_DIR/extras_wifi.py" wifi-validas --directorio "$dir" --lista --recursivo 2>/dev/null)
     for f in "${ficheros[@]}"; do
-      for v in "${validas[@]}"; do [ "$f" = "$v" ] && { filtradas+=("$f"); break; }; done
+      es_v=0
+      for v in "${validas[@]}"; do [ "$f" = "$v" ] && { es_v=1; break; }; done
+      if [ "$es_v" -eq 1 ]; then filtradas+=("$f"); else invalidas+=("$f"); fi
     done
     if [ "${#filtradas[@]}" -gt 0 ]; then
       ficheros=("${filtradas[@]}")
       { local _i18n_text_a= _i18n_field_value=; printf -v _i18n_field_value %s "${#ficheros[@]}"; t _i18n_text_a bash.navegar_capturas.filtered_count 'Sólo {value} producen hash válido:' value "$_i18n_field_value"; printf '%s\n' "$_i18n_text_a"; } >&2
-      i=1
-      for f in "${ficheros[@]}"; do
-        if [ -n "${ep[$f]:-}" ]; then
-          printf '  %d) %s  [%s]\n' "$i" "$f" "${ep[$f]}" >&2
-        else
-          printf '  %d) %s\n' "$i" "$f" >&2
-        fi
-        i=$((i+1))
-      done
+      imprimir_capturas
     else
       { local _i18n_text=; t _i18n_text bash.navegar_capturas.filter_none 'ninguna captura pasó el filtro; mostrando todas'; err "$_i18n_text"; }
     fi
   fi
-  sel=$({ local _i18n_text=; t _i18n_text bash.navegar_capturas.capture_number 'Número de captura'; preguntar "$_i18n_text" 1; }) || return 141
-  if ! [[ "$sel" =~ ^[0-9]+$ ]] || [ "$sel" -lt 1 ] || [ "$sel" -gt "$i" ]; then
+  while :; do
+    sel=$({ local _i18n_text=; t _i18n_text bash.navegar_capturas.capture_number 'Número de captura (o «eliminar» para borrar las no válidas)'; preguntar "$_i18n_text" 1; }) || return 141
+    case "$sel" in
+      eliminar|Eliminar|e|E)
+        if [ "${#invalidas[@]}" -eq 0 ]; then
+          { local _i18n_text=; t _i18n_text bash.navegar_capturas.delete_none 'no hay capturas no válidas que eliminar (filtra primero)'; err "$_i18n_text"; }
+          continue
+        fi
+        for f in "${invalidas[@]}"; do rm -f -- "$f"; done
+        { local _i18n_text_a= _i18n_field_value=; printf -v _i18n_field_value %s "${#invalidas[@]}"; t _i18n_text_a bash.navegar_capturas.deleted_invalid 'eliminadas {value} capturas no válidas' value "$_i18n_field_value"; printf '%s\n' "$_i18n_text_a"; } >&2
+        invalidas=()
+        listar_capturas "$dir" || return 1
+        continue
+        ;;
+    esac
+    break
+  done
+  if ! [[ "$sel" =~ ^[0-9]+$ ]] || [ "$sel" -lt 1 ] || [ "$sel" -gt "${#ficheros[@]}" ]; then
     { local _i18n_text=; t _i18n_text bash.navegar_capturas.number_out_range 'número fuera de rango'; err "$_i18n_text"; }; return 2
   fi
   printf '%s' "${ficheros[$((sel-1))]}"

@@ -1358,8 +1358,11 @@ a radio-firmware limitation, not a kit limitation.
 
 ### Capture browser and PHP section (v1.6.0)
 - Enter **`navegar`** at any WiFi/file-audit path prompt to list the most recent
-  crackable captures in a chosen directory (default `~/capturas_wifi`) and select
-  by number.
+  crackable captures in a chosen directory (default `~/capturas_wifi`), each
+  annotated with its endpoint `[ESSID · BSSID · ch]`, and select by number.
+  After the valid-hash filter, answering **`eliminar`** at the selection prompt
+  deletes the invalid captures, re-lists the survivors, and only then asks for
+  the target number.
 - **Web audit → PHP** (`--modo php --url …`) makes about 13 bounded GETs: version
   fingerprint, core **CVE-2026-109618/109619** verdict (unauthenticated RCE and
   memory leak, CVSS 9.2, PHP 5.4–8.5.11; fixes 8.5.12/8.4.27/8.3.36/8.2.35;
