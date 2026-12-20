@@ -19,7 +19,6 @@ import tempfile
 import time
 
 from oui_lookup import posible_wpsplinter, vendor_de_mac
-from ccmp import ccmp_descifrar
 from wps_capture_utils import estado_wps, etiqueta_modelo, lista_wps, parse_wash_json
 
 
@@ -1662,6 +1661,10 @@ def kr00k(interfaz, bssid, canal, cliente=None, segundos=60, inyector=None,
 
 def _kr00k_analizar(pcap, cliente=None):
     """(probadas, {mac_origen: tramas_con_clave_cero_valida})."""
+    try:
+        from ccmp import ccmp_descifrar
+    except ImportError:
+        raise ValueError((t('wifi.kr00k.missing_cryptography', 'falta el módulo python3 cryptography (paquete python3-cryptography)')))
     vulnerables = {}
     probadas = 0
     for trama in tramas_crudas(pcap):

@@ -1545,6 +1545,7 @@
   "wifi.kr00k.invalid_client": "--cliente must be a MAC like AA:BB:CC:DD:EE:FF",
   "wifi.kr00k.invalid_duration": "--segundos must be between 10 and 600",
   "wifi.kr00k.missing_capture": "capture file {value} does not exist",
+  "wifi.kr00k.missing_cryptography": "python3 cryptography module missing (package python3-cryptography)",
   "wifi.kr00k.monitor_required": "requires sudo and a monitor-mode interface (or use --captura)",
   "wifi.kr00k.no_detectado": "Kr00k not detected: {value} protected frames tested, none decrypts with the zero key (devices without the leak, or key already known)",
   "wifi.kr00k.plan": "deauth {detail} from {extra} + {value}s capture on {interf}, then test zero-key CCMP decryption",
