@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.50.4] - 2026-12-21
+### Cambiado
+- `wifi-validas` recorre subdirectorios POR DEFECTO (`--no-recursivo` para
+  solo la raíz): las capturas de las campañas viven en subcarpetas
+  (`wpa3_*/`, `multiattack/`) y el default anterior reportaba «0 de 65
+  capturas son analizables» teniendo 8 válidas delante.
+- El listado imprime la ruta RELATIVA al directorio escaneado: con
+  subcarpetas hay ficheros homónimos (`captura-01.cap` ×4) y el solo-nombre
+  no permitía ni abrir el bueno.
+
 ## [1.50.3] - 2026-12-20
 ### Arreglado
 - Super fase 4: `_essid_del_csv` leía el ESSID del campo 14 del CSV de

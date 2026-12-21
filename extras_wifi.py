@@ -2393,6 +2393,15 @@ def endpoints_capturas(directorio, recursivo=False):
     return 0 if archivos else 3
 
 
+def _rel(p, base):
+    """Ruta relativa al directorio escaneado: con --recursivo hay ficheros
+    homónimos en subcarpetas (captura-01.cap ×4) y el solo-nombre miente."""
+    try:
+        return str(p.relative_to(base))
+    except ValueError:
+        return str(p)
+
+
 def capturas_validas(directorio, seco=False, lista=False, recursivo=False):
     """Lista sólo las capturas que producen un 22000 utilizable.
 
@@ -2443,11 +2452,11 @@ def capturas_validas(directorio, seco=False, lista=False, recursivo=False):
             else:
                 print(t("wifi.validas.valid_ok",
                         "{f}: {n} hash/es válido/s ({p} PMKID, {e} handshake)",
-                        f=f.name, n=pmkid + eapol, p=pmkid, e=eapol))
+                        f=_rel(f, dir_), n=pmkid + eapol, p=pmkid, e=eapol))
         elif not lista:
             print(t("wifi.validas.valid_no",
                     "{f}: sin hash válido (Raw 802.11 sin EAPOL/PMKID)",
-                    f=f.name))
+                    f=_rel(f, dir_)))
     if not lista:
         print(t("wifi.validas.summary",
                 "{v} de {t} capturas son analizables", v=validas, t=len(archivos)))
@@ -2544,8 +2553,12 @@ def main():
     validas_parser.add_argument("--lista", action="store_true",
                                 help="imprimir sólo las rutas válidas "
                                      "(una por línea)")
-    validas_parser.add_argument("--recursivo", action="store_true",
-                                help="incluir subdirectorios")
+    validas_parser.add_argument("--recursivo",
+                                action=argparse.BooleanOptionalAction,
+                                default=True,
+                                help="incluir subdirectorios "
+                                     "(por defecto sí; --no-recursivo para "
+                                     "solo la carpeta raíz)")
     validas_parser.add_argument("--dry-run", action="store_true")
     endpoints_parser = sub.add_parser("wifi-endpoints")
     endpoints_parser.add_argument("--directorio",
