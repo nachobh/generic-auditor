@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.50.5] - 2026-12-21
+### Arreglado
+- Submenú «Ataque WPA» → 6 (Super-multiataque) y → 7 (Kr00k) fallaban con
+  «opción de menú desconocida: 59/60»: invocaban `ejecutar_ronda 59/60`
+  pero la lista blanca de rondas de `guia()` se quedó en 57. Un test
+  genérico en `test_menu_cases` compara en adelante toda ronda ≥6 invocada
+  con la lista blanca y falla en el commit que la olvide.
+
 ## [1.50.4] - 2026-12-21
 ### Cambiado
 - `wifi-validas` recorre subdirectorios POR DEFECTO (`--no-recursivo` para

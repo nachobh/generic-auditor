@@ -28,6 +28,22 @@ class CasosUnicos(unittest.TestCase):
         # v1.50.2: wifi-kr00k lanzable por separado (caso guiado 60)
         self.assertRegex(SH, r"(?m)^    60\)\s*\n\s*tipo=wifi-kr00k")
 
+    def test_lista_blanca_de_guia_cubre_todas_las_rondas(self):
+        # Regresión v1.50.4: el submenú WPA 6/7 mandaba ejecutar_ronda 59/60
+        # pero la lista blanca de guia() paraba en 57 → «opción de menú
+        # desconocida». Toda ronda >=6 (los modos extra van todos por
+        # guia_extra; las 1-5 son las clásicas de tipo) debe estar autorizada.
+        m = re.search(r"case \"\$op\" in\n\s+(6\|7\|[0-9|]+)\)\n\s+guia_extra",
+                      SH)
+        if not m:
+            self.fail("no encuentro la lista blanca de guia()")
+        autorizadas = {int(x) for x in m.group(1).split("|")}
+        invocadas = {int(x) for x in re.findall(r"ejecutar_ronda (\d+)", SH)
+                     if int(x) >= 6}
+        faltan = invocadas - autorizadas
+        self.assertEqual(faltan, set(),
+                         f"rondas invocadas pero no autorizadas: {faltan}")
+
 
 class SubmenuWPA(unittest.TestCase):
     def test_super_es_opcion_seis(self):
