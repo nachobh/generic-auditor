@@ -4,6 +4,17 @@
 
 Licencia Apache-2.0 (ver `LICENSE` y `NOTICE`) · `auditor_generico.sh --version` ·
 registro de cambios en [CHANGELOG.md](CHANGELOG.md)
+## Proyectos hermanos (otros sistemas operativos)
+
+| Proyecto | SO | Alcance |
+|---|---|---|
+| generic-auditor (este repo) | Linux | batería completa de auditoría |
+| [generic-auditor-win](https://github.com/nachobh/generic-auditor-win) | Windows 10+ (x86 y x64) | v1 defensiva: info de ficheros, checksums, estado del WiFi propio |
+| [generic-auditor-mac](https://github.com/nachobh/generic-auditor-mac) | macOS | v1 defensiva: mismo núcleo, adaptador POSIX |
+
+Familia forjador de medios: [forge-media](https://github.com/nachobh/forge-media) (Linux) ·
+[forge-media-win](https://github.com/nachobh/forge-media-win) ·
+[forge-media-mac](https://github.com/nachobh/forge-media-mac)
 
 Base común para auditorías de contraseñas: un único script guiado (`auditor_generico.sh`)
 que va de lo simple a lo complejo, con los wordlists, las reglas de ataque y (opcional)

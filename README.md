@@ -3,6 +3,17 @@
 
 Apache-2.0 license (see `LICENSE` and `NOTICE`) · `auditor_generico.sh --version` ·
 change history in [CHANGELOG.md](CHANGELOG.md)
+## Sibling projects (other operating systems)
+
+| Project | OS | Scope |
+|---|---|---|
+| generic-auditor (this repo) | Linux | full audit suite |
+| [generic-auditor-win](https://github.com/nachobh/generic-auditor-win) | Windows 10+ (x86 and x64) | defensive v1: file info, checksums, own-Wi-Fi status |
+| [generic-auditor-mac](https://github.com/nachobh/generic-auditor-mac) | macOS | defensive v1: same core, POSIX adapter |
+
+Media forge family: [forge-media](https://github.com/nachobh/forge-media) (Linux) ·
+[forge-media-win](https://github.com/nachobh/forge-media-win) ·
+[forge-media-mac](https://github.com/nachobh/forge-media-mac)
 
 A common foundation for password audits: one guided script (`auditor_generico.sh`)
 that progresses from simple to complex methods, with wordlists, attack rules and,
