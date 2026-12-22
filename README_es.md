@@ -51,6 +51,7 @@ kit-auditoria-claves/
 ├── run_reaver_largo.sh          ataque WPS PIN prolongado con reintentos
 ├── run_mascara_larga.sh         máscaras largas (10-12) reanudables con hashcat
 ├── osint_url.sh                 análisis de infraestructura de una URL (phishing)
+├── osint_campana.py             correlación de campañas de phishing desde .eml (OSINT)
 ├── third_party/broadcom-wps/    fingerprinter WPSplinter (Quentin Kaiser, MIT)
 ├── extras_wifi.py               WPS PIN, PMKID, inyección deauth y escaneo WPS acotados
 ├── extras_multi.py              multi-ataque: captura + deauth desde otra interfaz o por SSH
@@ -1282,6 +1283,49 @@ Salidas: 0 análisis completado (los pasos que fallan se avisan uno a uno), 2 er
 de uso, 3 URL inalcanzable. El resumen final avisa cuando la última IP
 contactada es de Cloudflare: el hosting original queda oculto tras el proxy
 y habrá que tirar de historial DNS (SecurityTrails et al.) para más.
+
+### OSINT de campañas: correlación de phishing desde .eml (v1.51.0)
+
+Proceso completo de principio a fin (manejo de evidencia, guía de lectura de
+clústeres, escalamiento del aviso de abuso):
+[`docs/auditoria-phishing.md`](docs/auditoria-phishing.md).
+
+En *Otros* → **OSINT campaña: correlación de phishing desde .eml** o por CLI
+con `--tipo osint-campana`. Donde `osint_url.sh` analiza un enlace,
+`osint_campana.py` ingiere una carpeta entera de correos de phishing
+guardados (`.eml`) y responde *quién está detrás* correlacionando cada
+mensaje con los demás:
+
+- **IOCs por mensaje**: IPs de rebote de la cadena `Received` (excluyendo
+  redes internas), `Return-Path`, DKIM `d=`/`s=`, etiqueta `Feedback-ID`,
+  `X-EnvId`, patrón de `Message-ID` (`aliyun_dm_auto`,
+  `postfix_numeric_triple`, Outlook…), URLs des-armadas (`hxxps`, `[.]`),
+  hosts de destino, tokens de consulta compartidos y SHA-256 del cuerpo.
+- **Correlaciones**: valores compartidos por más de un mensaje — IP de
+  rebote, host de destino, token de consulta, familia de selector DKIM,
+  etiqueta Feedback-ID, patrón de Message-ID. Los dominios remitentes
+  comprometidos cambian cada día; la infraestructura compartida no. Los
+  hosts de pie de firma (redes sociales, CDN) se filtran como ruido.
+- **Enriquecimiento opcional** (`--enriquecer`, sin cuenta ni clave): rDNS,
+  RDAP por IP (red, país, contacto `abuse` vía `rdap.org`), RDAP por dominio
+  (registrar, alta, caducidad) e historial `crt.sh` (nº de certificados y
+  primera/última emisión — un pico de certificados días antes del ataque
+  delata cuándo se comprometió el dominio). `--privado doh` resuelve los
+  dominios vía dns.google en vez del resolver local. Sin `--enriquecer` la
+  herramienta no toca la red.
+
+```bash
+./auditor_generico.sh --tipo osint-campana ~/Descargas            # informe offline
+./auditor_generico.sh --tipo campana-phishing ~/correos --enriquecer
+python3 osint_campana.py aviso1.eml aviso2.eml --json > campana.json
+python3 osint_campana.py ~/Descargas --dry-run                    # solo lista .eml
+```
+
+Salidas: 0 análisis completado (los enriquecimientos que fallan se anotan por
+IOC), 2 error de uso, 3 ningún `.eml` legible. El resultado es un informe
+legible o JSON de claves estables (`schema_version: 1`). El mismo módulo viaja
+en los ports de Windows y macOS como modo `osint-campana` (solo stdlib,
+funciona con sus intérpretes embebidos).
 
 ### Navaja suiza PHP/OWASP (v1.9.0)
 

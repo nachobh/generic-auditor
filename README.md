@@ -49,6 +49,7 @@ kit-auditoria-claves/
 ├── run_reaver_largo.sh          prolonged WPS PIN attack with retries
 ├── run_mascara_larga.sh         resumable long masks (10-12) with hashcat
 ├── osint_url.sh                 URL infrastructure analysis (phishing)
+├── osint_campana.py             phishing-campaign correlation from .eml (OSINT)
 ├── third_party/broadcom-wps/    WPSplinter fingerprinter (Quentin Kaiser, MIT)
 ├── extras_wifi.py               bounded WPS PIN, PMKID, deauth injection and WPS scan
 ├── extras_multi.py              multi-attack: capture + deauth from another interface or over SSH
@@ -1213,6 +1214,43 @@ Exit codes: 0 analysis completed (each failed step warns separately), 2 usage er
 3 unreachable URL. The final summary warns if the last IP belongs to Cloudflare:
 the original hosting remains hidden by its proxy; DNS history (SecurityTrails,
 etc.) is needed for more information.
+
+### Campaign OSINT: phishing correlation from .eml (v1.51.0)
+Full end-to-end process (evidence handling, cluster reading guide, abuse
+escalation): [`docs/auditoria-phishing.md`](docs/auditoria-phishing.md).
+Under *Others* → **OSINT campaign: phishing correlation from .eml** or
+`--tipo osint-campana`. Where `osint_url.sh` analyses one link, `osint_campana.py`
+ingests a whole folder of saved phishing emails (`.eml`) and answers *who is behind
+the campaign* by correlating every message against the others:
+
+- **Per-message IOCs**: relay IPs from the `Received` chain (internal networks
+  excluded), `Return-Path`, DKIM `d=`/`s=`, `Feedback-ID` tag, `X-EnvId`,
+  `Message-ID` pattern (`aliyun_dm_auto`, `postfix_numeric_triple`, Outlook…),
+  defanged URLs (`hxxps`, `[.]`), destination hosts, shared query tokens and a
+  body SHA-256.
+- **Correlations**: values shared by more than one message — relay IP, destination
+  host, query token, DKIM selector family, Feedback-ID tag, Message-ID pattern.
+  Compromised sender domains change daily; the shared infrastructure does not.
+  Signature-footer hosts (social networks, CDNs) are filtered as noise.
+- **Optional enrichment** (`--enriquecer`, no account or key): rDNS, RDAP per IP
+  (network, country, abuse contact via `rdap.org`), RDAP per domain (registrar,
+  creation, expiry) and `crt.sh` certificate history (count and first/last
+  issuance — a burst of certificates days before the attack reveals when the
+  domain was taken over). `--privado doh` resolves domains through dns.google
+  instead of the local resolver. Without `--enriquecer` the tool never touches
+  the network.
+
+```bash
+./auditor_generico.sh --tipo osint-campana ~/Descargas            # offline report
+./auditor_generico.sh --tipo campana-phishing ~/correos --enriquecer
+python3 osint_campana.py aviso1.eml aviso2.eml --json > campana.json
+python3 osint_campana.py ~/Descargas --dry-run                    # list .eml only
+```
+
+Exit codes: 0 analysis completed (failed enrichments are annotated per IOC),
+2 usage error, 3 no readable `.eml`. Output is a human report or stable-key JSON
+(`schema_version: 1`). The same module ships in the Windows and macOS ports as the
+`osint-campana` mode (pure stdlib, works on the embedded interpreters).
 
 ### PHP/OWASP Swiss Army knife (v1.9.0)
 - **`--modo java-audit` / `--modo jvm`:** nondestructive local Java4Shell audit

@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.51.0] - 2026-12-22
+### Añadido
+- **OSINT de campañas (`osint_campana.py`, `--tipo osint-campana`)**: correlación
+  de phishing desde correos `.eml` (ficheros o carpetas). Extrae IOCs por mensaje
+  (IPs de rebote de `Received`, DKIM `d=`/`s=`, etiqueta `Feedback-ID`, `X-EnvId`,
+  patrón de `Message-ID`, URLs des-armadas, hosts de destino, tokens de consulta,
+  SHA-256 del cuerpo) y agrupa los valores compartidos por más de un mensaje: la
+  infraestructura común sobrevive a los dominios remitentes comprometidos que
+  cambian cada día. `--enriquecer` añade pasivamente rDNS, RDAP por IP/dominio
+  (rdap.org) e historial de certificados crt.sh sin cuenta ni clave; sin esa
+  bandera no se toca la red. `--json` emite documento de claves estables
+  (`schema_version: 1`). Menú *Otros* → «OSINT campaña». El mismo módulo viaja en
+  los ports Windows/macOS como modo `osint-campana` (solo stdlib).
+
 ## [1.50.5] - 2026-12-21
 ### Arreglado
 - Submenú «Ataque WPA» → 6 (Super-multiataque) y → 7 (Kr00k) fallaban con
