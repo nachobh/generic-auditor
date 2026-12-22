@@ -50,6 +50,7 @@ kit-auditoria-claves/
 ├── run_mascara_larga.sh         resumable long masks (10-12) with hashcat
 ├── osint_url.sh                 URL infrastructure analysis (phishing)
 ├── osint_campana.py             phishing-campaign correlation from .eml (OSINT)
+├── extras_dirtyfrag.py          Dirty Frag LPE detection/mitigation (CVE-2026-43284/43500)
 ├── third_party/broadcom-wps/    WPSplinter fingerprinter (Quentin Kaiser, MIT)
 ├── extras_wifi.py               bounded WPS PIN, PMKID, deauth injection and WPS scan
 ├── extras_multi.py              multi-attack: capture + deauth from another interface or over SSH
@@ -1251,6 +1252,34 @@ Exit codes: 0 analysis completed (failed enrichments are annotated per IOC),
 2 usage error, 3 no readable `.eml`. Output is a human report or stable-key JSON
 (`schema_version: 1`). The same module ships in the Windows and macOS ports as the
 `osint-campana` mode (pure stdlib, works on the embedded interpreters).
+
+### Dirty Frag detection (v1.52.0)
+`--tipo dirtyfrag` (aliases `dirty-frag`, `page-cache-write`): read-only local
+detection of the Dirty Frag page-cache-write LPE class — CVE-2026-43284
+(xfrm-ESP, needs unprivileged user namespaces) chained with CVE-2026-43500
+(RxRPC). Patch status and exposure are judged separately per path
+(`esp4`/`esp6`/`rxrpc`), with per-signal evidence and confidence: local
+package changelogs of the *running* kernel, mainline base ≥ 7.1 (both fixes
+merged May 2026), pre-introduction kernels, module inventory (loaded/builtin/
+on-disk/absent), effective load policy (`install … /bin/false`,
+`modules_disabled`) and the unprivileged-userns policy. Verdicts:
+`VULNERABLE` / `PROBABLEMENTE_PARCHEADO` / `MITIGADO` / `PARCIALMENTE_CUBIERTO`
+/ `INCONCLUYENTE`; `--json` emits a stable-key document (`schema_version: 1`).
+
+```bash
+./auditor_generico.sh --tipo dirtyfrag                 # read-only verdict
+./auditor_generico.sh --tipo dirty-frag --json
+sudo ./auditor_generico.sh --tipo dirtyfrag --mitigar  # upstream block (root)
+sudo ./auditor_generico.sh --tipo dirtyfrag --sin-mitigar
+```
+
+`--mitigar` writes a kit-managed `/etc/modprobe.d/dirtyfrag.conf` (atomic,
+marker-guarded; foreign files are never touched), `rmmod`s loaded modules
+without forcing, aborts if IPsec is in use, and drops caches last. The
+upstream PoC is deliberately not run by the mode: it pollutes the page cache
+even when it fails (`echo 3 > /proc/sys/vm/drop_caches` or reboot after it).
+Exit codes: 0 usable verdict or completed action, 2 usage error, 3 inconclusive
+diagnosis or incomplete action.
 
 ### PHP/OWASP Swiss Army knife (v1.9.0)
 - **`--modo java-audit` / `--modo jvm`:** nondestructive local Java4Shell audit

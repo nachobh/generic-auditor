@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.52.0] - 2026-12-22
+### Añadido
+- **Detección Dirty Frag (`extras_dirtyfrag.py`, `--tipo dirtyfrag`)**:
+  diagnóstico local de solo lectura de la clase de LPE page-cache write
+  Dirty Frag (CVE-2026-43284 xfrm-ESP + CVE-2026-43500 RxRPC). Evalúa por
+  separado estado del parche (changelogs del paquete del kernel en arranque,
+  base mainline ≥7.1, pre-introducción) y exposición por vía (esp4/esp6 +
+  user namespaces sin privilegio; rxrpc), con evidencia y confianza por señal
+  y veredicto VULNERABLE / PROBABLEMENTE_PARCHEADO / MITIGADO /
+  PARCIALMENTE_CUBIERTO / INCONCLUYENTE. `--mitigar` aplica el bloqueo
+  upstream (reglas `install … /bin/false` en `/etc/modprobe.d/dirtyfrag.conf`
+  gestionadas por el kit, `rmmod` sin forzar y vaciado de caches al final;
+  aborta si IPsec está en uso); `--sin-mitigar` revierte solo el fichero
+  propio. `--json` emite documento de claves estables (`schema_version: 1`).
+  El PoC upstream NO se ejecuta desde el modo: contamina la page cache incluso
+  al fallar. Aliases: `dirty-frag`, `page-cache-write`.
+
 ## [1.51.0] - 2026-12-22
 ### Añadido
 - **OSINT de campañas (`osint_campana.py`, `--tipo osint-campana`)**: correlación

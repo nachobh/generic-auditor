@@ -52,6 +52,7 @@ kit-auditoria-claves/
 ├── run_mascara_larga.sh         máscaras largas (10-12) reanudables con hashcat
 ├── osint_url.sh                 análisis de infraestructura de una URL (phishing)
 ├── osint_campana.py             correlación de campañas de phishing desde .eml (OSINT)
+├── extras_dirtyfrag.py          detección/mitigación LPE Dirty Frag (CVE-2026-43284/43500)
 ├── third_party/broadcom-wps/    fingerprinter WPSplinter (Quentin Kaiser, MIT)
 ├── extras_wifi.py               WPS PIN, PMKID, inyección deauth y escaneo WPS acotados
 ├── extras_multi.py              multi-ataque: captura + deauth desde otra interfaz o por SSH
@@ -1326,6 +1327,36 @@ IOC), 2 error de uso, 3 ningún `.eml` legible. El resultado es un informe
 legible o JSON de claves estables (`schema_version: 1`). El mismo módulo viaja
 en los ports de Windows y macOS como modo `osint-campana` (solo stdlib,
 funciona con sus intérpretes embebidos).
+
+### Detección Dirty Frag (v1.52.0)
+`--tipo dirtyfrag` (aliases `dirty-frag`, `page-cache-write`): detección local
+de solo lectura de la clase LPE page-cache write Dirty Frag — CVE-2026-43284
+(xfrm-ESP, necesita user namespaces sin privilegio) encadenada con
+CVE-2026-43500 (RxRPC). El estado del parche y la exposición se juzgan por
+separado para cada vía (`esp4`/`esp6`/`rxrpc`), con evidencia y confianza por
+señal: changelogs locales del paquete del kernel EN ARRANQUE, base mainline
+≥ 7.1 (ambos fixes mergeados en mayo-2026), kernels pre-introducción,
+inventario de módulos (cargado/integrado/en disco/ausente), política efectiva
+de carga (`install … /bin/false`, `modules_disabled`) y política de user
+namespaces sin privilegio. Veredictos: `VULNERABLE` /
+`PROBABLEMENTE_PARCHEADO` / `MITIGADO` / `PARCIALMENTE_CUBIERTO` /
+`INCONCLUYENTE`; `--json` emite un documento de claves estables
+(`schema_version: 1`).
+
+```bash
+./auditor_generico.sh --tipo dirtyfrag                 # veredicto, solo lectura
+./auditor_generico.sh --tipo dirty-frag --json
+sudo ./auditor_generico.sh --tipo dirtyfrag --mitigar  # bloqueo upstream (root)
+sudo ./auditor_generico.sh --tipo dirtyfrag --sin-mitigar
+```
+
+`--mitigar` escribe un `/etc/modprobe.d/dirtyfrag.conf` gestionado por el kit
+(atómico, con marca; los ficheros ajenos no se tocan), descarga los módulos
+cargados sin forzar, aborta si hay IPsec en uso y vacía las caches al final.
+El PoC upstream NO lo ejecuta el modo: contamina la page cache incluso al
+fallar (tras él, `echo 3 > /proc/sys/vm/drop_caches` o reiniciar). Salidas: 0
+veredicto utilizable o acción completada, 2 error de uso, 3 diagnóstico
+inconcluyente o acción incompleta.
 
 ### Navaja suiza PHP/OWASP (v1.9.0)
 
