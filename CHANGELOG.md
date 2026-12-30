@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.52.1] - 2026-12-30
+### Documentado
+- Nombre real de la monitora (`README.md`/`README_es.md`, sección
+  `wifi-monitor`): con bases `wlx<mac>` (15 caracteres) `<base>mon` supera el
+  IFNAMSIZ del kernel y airmon-ng la bautiza `wlan0mon`; los guiones deben
+  parsear la línea `MONITOR=<nombre>` que imprime `--accion activar` y, para
+  re-encontrar una monitora viva de un adaptador `wlx<mac>`, emparejar por
+  MAC y no por nombre. Verificado en campaña 5 GHz con COMFAST CF-922AC
+  (MT7612U/mt76x2u, inyección 5 GHz certificada: 10 deauth → 1280 respuestas
+  reason-7 del AP; baseline 0).
+
 ## [1.52.0] - 2026-12-22
 ### Añadido
 - **Detección Dirty Frag (`extras_dirtyfrag.py`, `--tipo dirtyfrag`)**:

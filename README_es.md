@@ -668,6 +668,14 @@ desactivarla no requiere esa confirmación. Al desactivar, intenta reconectar
 con `nmcli device connect` si NetworkManager está disponible; si no, puede
 que tengas que reconectar manualmente.
 
+La monitora no siempre se llama `<base>mon`: con nombres base largos (los
+adaptadores USB aparecen como `wlx<mac>`, 15 caracteres) el nombre con sufijo
+supera el IFNAMSIZ del kernel y airmon-ng recurre a `wlan0mon`. Los guiones no
+deben adivinar el nombre: `--accion activar` imprime una línea
+machine-readable `MONITOR=<nombre>` (como `ARTEFACTO=` en otros modos) —
+parsea esa; y para re-encontrar una monitora viva de un adaptador `wlx<mac>`,
+empareja por MAC, no por nombre.
+
 `wifi-deauth` envía de 1 a 200 desautenticaciones (`aireplay-ng -0 N -a BSSID
 [-c CLIENTE]`) a un único AP autorizado: desconecta temporalmente a los
 clientes legítimos y los obliga a rehacer el 4-way handshake, que capturas

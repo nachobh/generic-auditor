@@ -652,6 +652,13 @@ unless `--forzar` is supplied. Disabling needs no such confirmation. It attempts
 reconnection with `nmcli device connect` when NetworkManager exists; otherwise
 manual reconnection may be needed.
 
+The monitor interface is not always named `<base>mon`: with long base names
+(USB adapters appear as `wlx<mac>`, 15 chars) the suffixed name exceeds the
+kernel's IFNAMSIZ and airmon-ng falls back to `wlan0mon`. Scripts must not
+guess the name: `--accion activar` prints a machine-readable `MONITOR=<name>`
+line (like `ARTEFACTO=` elsewhere) — parse that, and to re-find a live monitor
+for a `wlx<mac>` adapter match by MAC, not by name.
+
 `wifi-deauth` sends 1–200 deauthentications (`aireplay-ng -0 N -a BSSID [-c CLIENTE]`)
 to one authorized AP. This temporarily disconnects legitimate clients, forcing a
 new 4-way handshake for a concurrent `airodump-ng` or `hcxdumptool` capture. Pass
