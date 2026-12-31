@@ -51,6 +51,7 @@ kit-auditoria-claves/
 ├── osint_url.sh                 URL infrastructure analysis (phishing)
 ├── osint_campana.py             phishing-campaign correlation from .eml (OSINT)
 ├── extras_dirtyfrag.py          Dirty Frag LPE detection/mitigation (CVE-2026-43284/43500)
+├── extras_contramedidas.py      countermeasures: zipbomb, HTTP honeypot, DraugrTector, victim count
 ├── third_party/broadcom-wps/    WPSplinter fingerprinter (Quentin Kaiser, MIT)
 ├── extras_wifi.py               bounded WPS PIN, PMKID, deauth injection and WPS scan
 ├── extras_multi.py              multi-attack: capture + deauth from another interface or over SSH
@@ -1287,6 +1288,37 @@ upstream PoC is deliberately not run by the mode: it pollutes the page cache
 even when it fails (`echo 3 > /proc/sys/vm/drop_caches` or reboot after it).
 Exit codes: 0 usable verdict or completed action, 2 usage error, 3 inconclusive
 diagnosis or incomplete action.
+
+### Countermeasures (v1.53.0)
+`--tipo contramedidas` (aliases `counterattacks`, `counterattack`, `bomba-zip`,
+`zip-bomb`, `honeypot`, `contragolpes`): active defense — give the attackers
+something to bite, and count how many bite.
+
+- `--zipbomb --destino DIR [--tamano-mb N]`: generates `bomb.gzip` (a real gzip
+  bomb), an Apache snippet that serves it to classic scanner paths (`.env`,
+  `wp-login.php`, `xmlrpc.php`, `wp-config.php`, `shell.php`, `adminer.php`,
+  `wp-includes/`) behind a fake `Content-Encoding: gzip` + 10 GiB
+  `Content-Length`, logging every bite to `honeypot-hits.log` (`env=honeypot`
+  filter), plus a self-contained `publicador_honeypot.py` that forwards hits
+  incrementally to 40all-analytics.
+- `--servir [--puerto N] [--log F] [--duracion-seg N]`: stdlib HTTP honeypot;
+  answers every probe with a boring Apache 404 and records ip/path/UA/host as
+  JSONL.
+- `--draugrtector --clonar [--destino DIR] [--forzar]` and
+  `--draugrtector --comando setup|check|up|status|panel|alerts|down [--dir DIR]`:
+  on-demand download and passthrough to the upstream `draugr.sh`. Never
+  vendored: upstream ships no license.
+- `--golpes [--hits F] [--alertas F] [--dias N] [--publicar --url-eventos URL]`:
+  aggregates who fell (day × site × IP, plus DraugrTector alerts) and publishes
+  v1 envelopes (`Honeypot.ZipbombHit.v1`, `Honeypot.DraugrAlert.v1`) to
+  40all-analytics `POST /api/analytics/events`. EventIds are content
+  addresses: re-sending the same batch is a DUPLICATE (200) and a new batch
+  is a new immutable event. Query totals with `GET /api/analytics/honeypot/summary`.
+
+Exit codes: 0 action completed, 2 usage error, 3 action not executable or
+partially published. The HTTP honeypot binds loopback by default
+(`--interfaz 0.0.0.0` to expose it). Deployment details and references:
+`docs/contramedidas.md`.
 
 ### PHP/OWASP Swiss Army knife (v1.9.0)
 - **`--modo java-audit` / `--modo jvm`:** nondestructive local Java4Shell audit

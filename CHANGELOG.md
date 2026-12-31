@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.53.0] - 2026-12-31
+### Añadido
+- Modo `contramedidas` (`--tipo contramedidas`; aliases `counterattacks`,
+  `counterattack`, `bomba-zip`, `zip-bomb`, `honeypot`, `contragolpes`):
+  defensa activa con conteo de caídos.
+  - `--zipbomb`: genera `bomb.gzip` (bomba gzip real), snippet Apache que la
+    sirve a rutas de escáner con `Content-Encoding` falso + `Content-Length`
+    de 10 GiB, registro de mordiscos (`env=honeypot` → `honeypot-hits.log`) y
+    publicador incremental autocontenido para 40all-analytics.
+  - `--servir`: honeypot HTTP de solo stdlib (JSONL con ip/ruta/UA/host).
+  - `--draugrtector`: descarga on-demand y passthrough a `draugr.sh` de
+    DraugrTector (https://github.com/afernandesvigo/draugrtector, Zenodo DOI
+    10.5281/zenodo.25082591); nunca vendorizado (upstream sin LICENSE).
+  - `--golpes`: agrega quién cae y publica sobres v1
+    (`Honeypot.ZipbombHit.v1`, `Honeypot.DraugrAlert.v1`) en el nuevo
+    `POST /api/analytics/events` de 40all-analytics (idempotente por
+    `eventId`); consulta en `GET /api/analytics/honeypot/summary`.
+  - Documentación: `docs/contramedidas.md` (con referencias), secciones en
+    `README.md`/`README_es.md`, 30 claves i18n es/en, 14 tests nuevos
+    (`test_contramedidas.py`).
+
 ## [1.52.1] - 2026-12-30
 ### Documentado
 - Nombre real de la monitora (`README.md`/`README_es.md`, sección

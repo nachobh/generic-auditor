@@ -53,6 +53,7 @@ kit-auditoria-claves/
 ├── osint_url.sh                 análisis de infraestructura de una URL (phishing)
 ├── osint_campana.py             correlación de campañas de phishing desde .eml (OSINT)
 ├── extras_dirtyfrag.py          detección/mitigación LPE Dirty Frag (CVE-2026-43284/43500)
+├── extras_contramedidas.py      contramedidas: zipbomb, honeypot HTTP, DraugrTector, conteo de caídos
 ├── third_party/broadcom-wps/    fingerprinter WPSplinter (Quentin Kaiser, MIT)
 ├── extras_wifi.py               WPS PIN, PMKID, inyección deauth y escaneo WPS acotados
 ├── extras_multi.py              multi-ataque: captura + deauth desde otra interfaz o por SSH
@@ -1365,6 +1366,38 @@ El PoC upstream NO lo ejecuta el modo: contamina la page cache incluso al
 fallar (tras él, `echo 3 > /proc/sys/vm/drop_caches` o reiniciar). Salidas: 0
 veredicto utilizable o acción completada, 2 error de uso, 3 diagnóstico
 inconcluyente o acción incompleta.
+
+### Contramedidas (v1.53.0)
+`--tipo contramedidas` (aliases `counterattacks`, `counterattack`, `bomba-zip`,
+`zip-bomb`, `honeypot`, `contragolpes`): defensa activa — da a los atacantes
+algo que morder, y cuenta cuántos muerden.
+
+- `--zipbomb --destino DIR [--tamano-mb N]`: genera `bomb.gzip` (una bomba gzip
+  real), un snippet de Apache que la sirve a las rutas clásicas de escáner
+  (`.env`, `wp-login.php`, `xmlrpc.php`, `wp-config.php`, `shell.php`,
+  `adminer.php`, `wp-includes/`) tras un `Content-Encoding: gzip` falso +
+  `Content-Length` de 10 GiB, registrando cada mordisco en
+  `honeypot-hits.log` (filtro `env=honeypot`), más un `publicador_honeypot.py`
+  autocontenido que reenvía los golpes incrementalmente a 40all-analytics.
+- `--servir [--puerto N] [--log F] [--duracion-seg N]`: honeypot HTTP de solo
+  stdlib; responde a toda sonda un aburrido 404 de Apache y anota
+  ip/ruta/UA/host en JSONL.
+- `--draugrtector --clonar [--destino DIR] [--forzar]` y
+  `--draugrtector --comando setup|check|up|status|panel|alerts|down [--dir DIR]`:
+  descarga on-demand y passthrough al `draugr.sh` upstream. Nunca vendorizado:
+  upstream no trae licencia.
+- `--golpes [--hits F] [--alertas F] [--dias N] [--publicar --url-eventos URL]`:
+  agrega quién cayó (día × sitio × IP, más alertas de DraugrTector) y publica
+  sobres v1 (`Honeypot.ZipbombHit.v1`, `Honeypot.DraugrAlert.v1`) en
+  40all-analytics `POST /api/analytics/events`. Los eventId son direcciones
+  de contenido: reenviar el mismo lote es DUPLICATE (200) y un lote nuevo es
+  un evento nuevo e inmutable. Consulta totales con
+  `GET /api/analytics/honeypot/summary`.
+
+Salidas: 0 acción completada, 2 error de uso, 3 acción no ejecutable o
+publicación incompleta. El honeypot HTTP escucha en loopback por defecto
+(`--interfaz 0.0.0.0` para exponerlo). Detalles de despliegue y referencias:
+`docs/contramedidas.md`.
 
 ### Navaja suiza PHP/OWASP (v1.9.0)
 
