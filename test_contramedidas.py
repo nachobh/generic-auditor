@@ -375,6 +375,103 @@ class TestServir(unittest.TestCase):
         self.assertEqual("scanner/1.0", lineas[0]["agente"])
 
 
+class TestBytesComunes(unittest.TestCase):
+    """Publicador y --golpes deben emitir bytes IDÉNTICOS para la misma línea.
+
+    Si difieren (p. ej. producer), la segunda vía recibe 409 en vez de
+    DUPLICATE: la ingesta compara la huella del JSON crudo por eventId.
+    """
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="cm-bytes-")
+        self.hits = os.path.join(self.dir, "hits.log")
+        with open(self.hits, "w", encoding="utf-8") as f:
+            f.write(HIT1 + "\n")
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def test_sobres_identiques_entre_vias(self):
+        import contextlib
+        ns = {}
+        exec(compile(cm.PUBLICADOR_CODIGO, "pub", "exec"), ns)
+        por_pub = []
+
+        class Resp(io.BytesIO):
+            status = 201
+
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        ns["urllib"].request.urlopen = lambda req, timeout=None: Resp(
+            json.loads(req.data.decode())["eventId"].encode()) and Resp()
+
+        def fake(req, timeout=None):
+            por_pub.append(req.data.decode())
+            return Resp()
+        ns["urllib"].request.urlopen = fake
+        rc = ns["main"](["pub", "--hits", self.hits,
+                         "--state", os.path.join(self.dir, "st"),
+                         "--url", "http://x/events"])
+        self.assertEqual(0, rc)
+        por_golpes = []
+        original = cm._publicar
+        cm._publicar = lambda url, cuerpo: por_golpes.append(cuerpo) or True
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                cm.contar_golpes(self.hits, None, 3650, True, "http://x", True)
+        finally:
+            cm._publicar = original
+        self.assertEqual(1, len(por_pub))
+        self.assertEqual(1, len(por_golpes))
+        self.assertEqual(por_pub[0], por_golpes[0])  # bytes idénticos
+
+
+    def test_content_length_negativo_cierra_sin_reventar(self):
+        import http.client
+        import time
+        log = os.path.join(tempfile.mkdtemp(prefix="cm-neg-"), "hp.jsonl")
+
+        def correr():
+            cm.servir_honeypot("127.0.0.1", 18089, log, 3, True)
+
+        h = threading.Thread(target=correr, daemon=True)
+        h.start()
+        time.sleep(0.4)
+        conn = http.client.HTTPConnection("127.0.0.1", 18089, timeout=2)
+        conn.request("POST", "/x", body="", headers={"Content-Length": "-1"})
+        resp = conn.getresponse()
+        self.assertEqual(200, resp.status)
+        resp.read()
+        conn.sock.settimeout(2)
+        self.assertEqual(b"", conn.sock.recv(1))  # el servidor cerró: sin int(-1)
+        conn.close()
+        h.join(timeout=6)
+        self.assertEqual(1, len(open(log).readlines()))
+
+    def test_estado_sin_permisos_rc3(self):
+        d = tempfile.mkdtemp(prefix="cm-perm-")
+        hits = os.path.join(d, "h.log")
+        open(hits, "w").write(HIT1 + "\n")
+        state = os.path.join(d, "st")
+        open(state, "w").write("0 1\n")
+        os.chmod(state, 0)
+        ns = {}
+        exec(compile(cm.PUBLICADOR_CODIGO, "pub", "exec"), ns)
+        import contextlib
+        buf = io.StringIO()
+        try:
+            with contextlib.redirect_stderr(buf):
+                rc = ns["main"](["pub", "--hits", hits, "--state", state,
+                                 "--url", "http://x/events"])
+        finally:
+            os.chmod(state, 0o644)
+        if rc != 3:  # root lee igual con 000: no hay fallo que probar
+            self.skipTest("el usuario actual puede leer ficheros 000")
+        self.assertEqual(3, rc)
+        shutil.rmtree(d, ignore_errors=True)
+
+
 class TestCli(unittest.TestCase):
     def test_sin_accion_es_error_de_uso(self):
         with self.assertRaises(SystemExit) as ctx:

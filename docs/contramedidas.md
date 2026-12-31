@@ -118,7 +118,7 @@ el CustomLog principal si molestan.
 | `eventId` | `sha256("zipbomb\|" + línea de log)` | `sha256("draugr\|" + sha256(línea JSON))` |
 | `eventType` | `Honeypot.ZipbombHit.v1` | `Honeypot.DraugrAlert.v1` |
 | `occurredAt` | el timestamp de la línea (offset Apache interpretado) | `ts` de la alerta upstream (conserva milisegundos) |
-| `producer` | `generic-auditor-contramedidas` / `publicador-honeypot-servidor` | idem |
+| `producer` | `generic-auditor-contramedidas` (único para ambas vías: mismos bytes del sobre) | idem |
 | `aggregateType`/`aggregateId` | `honeypot`/`zipbomb` | `honeypot`/`draugrtector` |
 | `payload` | `ip`, `site`, `day`, `path` | `ip`, `real_ip`, `signal`, `verdict`, `raw` (hasta 2000 chars) |
 

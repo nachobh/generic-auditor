@@ -1303,8 +1303,8 @@ something to bite, and count how many bite.
   incrementally to 40all-analytics.
 - `--servir [--interfaz I] [--puerto N] [--log F] [--duracion-seg N]`: stdlib
   HTTP honeypot (loopback by default); records ip/path/UA/host as JSONL and
-  answers GET/HEAD with a boring Apache 404, POST with 200, other methods
-  with 405.
+  answers GET/HEAD with a boring Apache 404, POST with 200, CONNECT with
+  403 and other methods with 405.
 - `--draugrtector --clonar [--destino DIR] [--forzar]` and
   `--draugrtector --comando setup|check|up|status|panel|alerts|down [--dir DIR]`:
   on-demand download and passthrough to the upstream `draugr.sh`. Never

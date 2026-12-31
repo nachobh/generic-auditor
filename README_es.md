@@ -1381,8 +1381,8 @@ algo que morder, y cuenta cuántos muerden.
   autocontenido que reenvía los golpes incrementalmente a 40all-analytics.
 - `--servir [--interfaz I] [--puerto N] [--log F] [--duracion-seg N]`: honeypot
   HTTP de solo stdlib (loopback por defecto); anota ip/ruta/UA/host en JSONL y
-  responde GET/HEAD con un aburrido 404 de Apache, POST con 200 y los demás
-  métodos con 405.
+  responde GET/HEAD con un aburrido 404 de Apache, POST con 200, CONNECT con
+  403 y los demás métodos con 405.
 - `--draugrtector --clonar [--destino DIR] [--forzar]` y
   `--draugrtector --comando setup|check|up|status|panel|alerts|down [--dir DIR]`:
   descarga on-demand y passthrough al `draugr.sh` upstream. Nunca vendorizado:

@@ -113,7 +113,7 @@ def sobre(linea, m, ts):
         "eventId": hashlib.sha256(("zipbomb|" + linea).encode("utf-8")).hexdigest(),
         "eventType": "Honeypot.ZipbombHit.v1", "schemaVersion": 1,
         "occurredAt": datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "producer": "publicador-honeypot-servidor", "aggregateType": "honeypot",
+        "producer": "generic-auditor-contramedidas", "aggregateType": "honeypot",
         "aggregateId": "zipbomb", "aggregateVersion": 1,
         "payload": {"ip": m.group(2), "site": m.group(1), "day": dia, "path": ruta[:200]}},
         ensure_ascii=False, separators=(",", ":"))
@@ -145,16 +145,19 @@ def main(argv):
         sys.stderr.write("no existe %s\\n" % args.hits)
         return 3
     offset, inodo = 0, None
-    if os.path.isfile(args.state):
-        try:
+    try:
+        if os.path.isfile(args.state):
             trozos = open(args.state).read().split()
             if trozos:
                 offset = int(trozos[0])
                 if len(trozos) > 1:
                     inodo = int(trozos[1])
-        except ValueError:
-            sys.stderr.write("estado ilegible: %s\\n" % args.state)
-            return 3
+    except ValueError:
+        sys.stderr.write("estado ilegible: %s\\n" % args.state)
+        return 3
+    except OSError as exc:
+        sys.stderr.write("E/S estado: %s\\n" % exc)
+        return 3
     try:
         st = os.stat(args.hits)
         if inodo is not None and st.st_ino != inodo:
@@ -296,12 +299,11 @@ def servir_honeypot(interfaz, puerto, ruta_log, duracion_seg, json_out):
         def _anotar(self):
             # Cuerpos: Content-Length inválido o excesivo -> cerrar conexión
             # tras responder (nada de lecturas sin límite en memoria).
-            largo_raw = self.headers.get("Content-Length")
-            try:
-                largo = int(largo_raw) if largo_raw else 0
-            except ValueError:
-                self.close_connection = True
-                largo = 0
+            largo_raw = self.headers.get("Content-Length") or ""
+            if largo_raw and not largo_raw.isdigit():
+                self.close_connection = True  # -1, "+1", basura: nada de int()
+                largo_raw = ""
+            largo = int(largo_raw) if largo_raw else 0
             restante = min(largo, 1 << 20)
             while restante > 0:
                 bloque = self.rfile.read(min(restante, 65536))
