@@ -1379,20 +1379,21 @@ algo que morder, y cuenta cuántos muerden.
   `Content-Length` de 10 GiB, registrando cada mordisco en
   `honeypot-hits.log` (filtro `env=honeypot`), más un `publicador_honeypot.py`
   autocontenido que reenvía los golpes incrementalmente a 40all-analytics.
-- `--servir [--puerto N] [--log F] [--duracion-seg N]`: honeypot HTTP de solo
-  stdlib; responde a toda sonda un aburrido 404 de Apache y anota
-  ip/ruta/UA/host en JSONL.
+- `--servir [--interfaz I] [--puerto N] [--log F] [--duracion-seg N]`: honeypot
+  HTTP de solo stdlib (loopback por defecto); anota ip/ruta/UA/host en JSONL y
+  responde GET/HEAD con un aburrido 404 de Apache, POST con 200 y los demás
+  métodos con 405.
 - `--draugrtector --clonar [--destino DIR] [--forzar]` y
   `--draugrtector --comando setup|check|up|status|panel|alerts|down [--dir DIR]`:
   descarga on-demand y passthrough al `draugr.sh` upstream. Nunca vendorizado:
   upstream no trae licencia.
 - `--golpes [--hits F] [--alertas F] [--dias N] [--publicar --url-eventos URL]`:
-  agrega quién cayó (día × sitio × IP, más alertas de DraugrTector) y publica
-  sobres v1 (`Honeypot.ZipbombHit.v1`, `Honeypot.DraugrAlert.v1`) en
+  cuenta quién cayó (un evento por mordisco, más alertas de DraugrTector) y
+  publica sobres v1 (`Honeypot.ZipbombHit.v1`, `Honeypot.DraugrAlert.v1`) en
   40all-analytics `POST /api/analytics/events`. Los eventId son direcciones
-  de contenido: reenviar el mismo lote es DUPLICATE (200) y un lote nuevo es
-  un evento nuevo e inmutable. Consulta totales con
-  `GET /api/analytics/honeypot/summary`.
+  de contenido (sha256 de la línea): reenviar la misma línea es DUPLICATE
+  (200) y cada línea distinta es un evento nuevo e inmutable. Consulta
+  totales con `GET /api/analytics/honeypot/summary`.
 
 Salidas: 0 acción completada, 2 error de uso, 3 acción no ejecutable o
 publicación incompleta. El honeypot HTTP escucha en loopback por defecto

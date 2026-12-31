@@ -5,6 +5,10 @@ ofrece a los atacantes munición mordible y se **cuenta quién cae**. Todo el
 conteo desemboca en 40all-analytics como eventos con el sobre v1 del outbox,
 así que los "caídos" se consultan igual que el resto de la analítica.
 
+Aviso de uso: los artefactos se escriben siguiendo enlaces simbólicos, así
+que usa **directorios privados y sin privilegios** (no `/tmp` compartido, no
+root) para `--destino`, `--log` y el fichero de estado del publicador.
+
 ## Piezas
 
 ### 1. Zipbomb (bomba de descompresión para escáneres)
@@ -24,13 +28,16 @@ así que los "caídos" se consultan igual que el resto de la analítica.
   ver nota en §4).
 - `publicador_honeypot.py`: script autocontenido (solo stdlib) que lee el
   registro incrementalmente (offset + inodo en fichero de estado: detecta
-  rotación y truncado, y no da por leída una línea incompleta), agrupa por
-  `(día, sitio, IP)` y envía un sobre por grupo a 40all-analytics. El
-  `eventId` es una **dirección de contenido** (`sha256` de las líneas del
-  grupo): reenviar el mismo lote es DUPLICATE (200) y un lote nuevo es un
-  evento nuevo e inmutable. Semántica de fallos: los rechazos definitivos
-  (400/409) se registran y no bloquean; cualquier fallo de red/5xx deja el
-  offset sin avanzar (rc 3) y el siguiente ciclo reintenta la ventana.
+  rotación y truncado, y no da por leída una línea incompleta) y envía **un
+  evento por mordisco** a 40all-analytics. El `eventId` es el `sha256` de la
+  línea: inmutable e idempotente por contenido (reenviar la misma línea es
+  DUPLICATE 200; líneas idénticas registradas por separado se deduplican en
+  el servidor). Semántica de fallos: los rechazos definitivos (400/409) se
+  registran y no bloquean; cualquier fallo de red/5xx deja el offset sin
+  avanzar (rc 3) y el siguiente ciclo reintenta la ventana (las líneas ya
+  aceptadas vuelven como DUPLICATE). Limitación documentada: en una rotación
+  con fichero nuevo se arranca de cero y se pierden las líneas pendientes del
+  anterior que no cupieron en el ciclo anterior.
 
 Despliegue típico en el servidor (systemd timer cada 5 min):
 
@@ -46,9 +53,11 @@ publicador_honeypot.py --hits /var/log/apache2/honeypot-hits.log \
 [--duracion-seg N]`: servidor HTTP de solo stdlib que escucha en loopback por
 defecto (`--interfaz 0.0.0.0` para exponerlo). Anota cada sonda (ip, método,
 ruta, User-Agent, Host) en JSONL y responde GET/HEAD 404, POST 200, PUT/DELETE/
-OPTIONS 405, CONNECT 403 — siempre anotando y drenando el cuerpo (keep-alive
-sano). Útil para caracterizar escáneres en una red propia sin desplegar nada
-pesado.
+OPTIONS 405, CONNECT 403. Drena cuerpos con `Content-Length` válido hasta 1 MiB
+y cierra la conexión en cuerpos mayores, chunked o con longitud inválida (nada
+de lecturas sin límite en memoria). Pensado para caracterizar escáneres en una
+red propia; para exposición directa pública añade límites de hilos/tiempo en
+un reverse proxy delante.
 
 ### 3. DraugrTector (detección de agentes ARTEX)
 
@@ -106,12 +115,12 @@ el CustomLog principal si molestan.
 
 | Campo | Zipbomb | Draugr |
 | --- | --- | --- |
-| `eventId` | `sha256("zipbomb\|día\|sitio\|ip\|" + sha256(líneas del lote))` | `sha256("draugr\|" + sha256(línea JSON))` |
+| `eventId` | `sha256("zipbomb\|" + línea de log)` | `sha256("draugr\|" + sha256(línea JSON))` |
 | `eventType` | `Honeypot.ZipbombHit.v1` | `Honeypot.DraugrAlert.v1` |
-| `occurredAt` | último mordisco del lote | `ts` de la alerta upstream |
+| `occurredAt` | el timestamp de la línea (offset Apache interpretado) | `ts` de la alerta upstream (conserva milisegundos) |
 | `producer` | `generic-auditor-contramedidas` / `publicador-honeypot-servidor` | idem |
 | `aggregateType`/`aggregateId` | `honeypot`/`zipbomb` | `honeypot`/`draugrtector` |
-| `payload` | `ip`, `site`, `day`, `hits` | `ip`, `real_ip`, `signal`, `verdict`, `raw` |
+| `payload` | `ip`, `site`, `day`, `path` | `ip`, `real_ip`, `signal`, `verdict`, `raw` (hasta 2000 chars) |
 
 ## Referencias (de qué bebe esto)
 

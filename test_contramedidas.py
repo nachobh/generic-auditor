@@ -126,24 +126,32 @@ class TestPublicadorEmbebido(unittest.TestCase):
         with open(self.hits, "w", encoding="utf-8") as f:
             f.write("".join(l + "\n" for l in lineas))
 
-    def test_envia_avanza_offset_y_reenvio_es_duplicado(self):
+    def test_envia_por_linea_y_reenvio_es_duplicado(self):
         self._servidor()
         self._escribir([HIT1, HIT2])
         rc = self.ns["main"](["pub", "--hits", self.hits, "--state", self.state, "--url", "http://x/events"])
         self.assertEqual(0, rc)
-        self.assertEqual(1, len(self.enviados))
-        primer_evento = self.enviados[0]
-        self.assertEqual(2, primer_evento["payload"]["hits"])
-        self.assertEqual("2026-12-15", primer_evento["payload"]["day"])  # +0200 -> UTC
+        self.assertEqual(2, len(self.enviados))  # un evento por mordisco
+        ids = [e["eventId"] for e in self.enviados]
+        self.assertEqual(2, len(set(ids)))
+        self.assertEqual("2026-12-15", self.enviados[0]["payload"]["day"])  # +0200 -> UTC
+        self.assertEqual("/.env", self.enviados[0]["payload"]["path"])
         inodo = open(self.state).read().split()[1]
-        # reenvío del mismo lote (offset vuelto a 0, mismo inodo): mismo eventId
+        # reenvío de las mismas líneas (offset vuelto a 0): mismos eventIds
         self.enviados.clear()
         with open(self.state, "w") as f:
             f.write("0 " + inodo)
         rc = self.ns["main"](["pub", "--hits", self.hits, "--state", self.state, "--url", "http://x/events"])
         self.assertEqual(0, rc)
-        self.assertEqual(primer_evento["eventId"], self.enviados[0]["eventId"])
-        self.assertEqual(primer_evento["occurredAt"], self.enviados[0]["occurredAt"])
+        self.assertEqual(ids, [e["eventId"] for e in self.enviados])
+
+    def test_estado_vacio_se_toma_como_cero(self):
+        self._servidor()
+        self._escribir([HIT1])
+        open(self.state, "w").close()  # fichero de estado vacío
+        rc = self.ns["main"](["pub", "--hits", self.hits, "--state", self.state, "--url", "http://x/events"])
+        self.assertEqual(0, rc)
+        self.assertEqual(1, len(self.enviados))
 
     def test_fallo_reintentable_no_avanza_offset(self):
         self._servidor(codigo_fallo=1)  # todo 503
@@ -172,7 +180,11 @@ class TestPublicadorEmbebido(unittest.TestCase):
         self.enviados.clear()
         rc = self.ns["main"](["pub", "--hits", self.hits, "--state", self.state, "--url", "http://x/events"])
         self.assertEqual(0, rc)
-        self.assertEqual(1, len(self.enviados))
+        # si el inodo fue reutilizado, la primera línea se ve truncada y se
+        # omite (nunca se consume a medias); en cualquier caso el resto entra
+        self.assertGreaterEqual(len(self.enviados), 2)
+        # líneas idénticas comparten eventId: el servidor las deduplica (200)
+        self.assertEqual(1, len({e["eventId"] for e in self.enviados}))
 
 
 class TestGolpes(unittest.TestCase):
@@ -220,11 +232,21 @@ class TestGolpes(unittest.TestCase):
             cm._publicar = original
         self.assertEqual((0, 0), (rc1, rc2))
         self.assertEqual(ids1, ids2)  # direcciones de contenido estables
-        self.assertEqual(3, len(ids1))
+        self.assertEqual(4, len(ids1))  # 3 mordiscos + 1 alerta (un evento por línea)
         alerta = [e for e in enviados if e["eventType"] == "Honeypot.DraugrAlert.v1"][0]
         self.assertEqual("9.9.9.9", alerta["payload"]["ip"])
         self.assertEqual("8.8.8.8", alerta["payload"]["real_ip"])
-        self.assertEqual("2026-12-15T09:00:00Z", alerta["occurredAt"])  # ts de la alerta, no now()
+        self.assertEqual("2026-12-15T09:00:00.000Z", alerta["occurredAt"])  # ts con milisegundos
+
+    def test_ventana_excluye_futuro(self):
+        futuro = '40-all.com 5.6.7.8 [01/Jan/2027:10:00:00 +0000] "GET /.env HTTP/1.1" 200'
+        ruta = os.path.join(self.dir, "futuro.log")
+        with open(ruta, "w", encoding="utf-8") as f:
+            f.write(futuro + "\n")
+        rc, doc = self._resumen(ruta, None, 3650, False, "", True)
+        self.assertEqual(0, rc)
+        self.assertEqual(0, doc["hits"])
+        self.assertEqual(1, doc["descartes"]["hits"])
 
     def test_fallo_de_publicacion_devuelve_3(self):
         original = cm._publicar

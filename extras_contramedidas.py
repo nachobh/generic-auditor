@@ -65,10 +65,10 @@ PUBLICADOR_CODIGO = '''#!/usr/bin/env python3
 """Publicador de caidos en la zipbomb: honeypot-hits.log -> 40all-analytics.
 
 Lee incrementalmente el registro de caidos (offset + inodo en fichero de
-estado), agrupa por (dia, sitio, IP) y envia un sobre v1 por grupo a
-POST /api/analytics/events. El eventId es una direccion de contenido
-(sha256 de las lineas del grupo): reenviar el mismo lote es DUPLICATE (200)
-y un lote nuevo es un evento nuevo e inmutable.
+estado) y envia UN evento por mordisco a POST /api/analytics/events. El
+eventId es el sha256 de la linea: inmutable e idempotente por contenido
+(reenviar la misma linea es DUPLICATE 200; no hay lotes que se re-hashesen
+al crecer).
 
 Uso: publicador_honeypot.py --hits LOG [--state ESTADO] [--url URL]
 rc: 0 OK; 2 error de uso; 3 lectura/publicacion incompleta (el offset NO
@@ -104,6 +104,37 @@ def epoch(ts_bruto):
                         tzinfo=tz).timestamp())
 
 
+def sobre(linea, m, ts):
+    """Un evento por mordisco: inmutable e idempotente por contenido."""
+    dia = datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d")
+    partes = m.group(4).split(" ")
+    ruta = partes[1] if len(partes) > 1 else m.group(4)
+    return json.dumps({
+        "eventId": hashlib.sha256(("zipbomb|" + linea).encode("utf-8")).hexdigest(),
+        "eventType": "Honeypot.ZipbombHit.v1", "schemaVersion": 1,
+        "occurredAt": datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "producer": "publicador-honeypot-servidor", "aggregateType": "honeypot",
+        "aggregateId": "zipbomb", "aggregateVersion": 1,
+        "payload": {"ip": m.group(2), "site": m.group(1), "day": dia, "path": ruta[:200]}},
+        ensure_ascii=False, separators=(",", ":"))
+
+
+def enviar(url, cuerpo):
+    """0 aceptado (200/201), 1 rechazo definitivo (400/409), 2 reintentable."""
+    req = urllib.request.Request(url, data=cuerpo.encode("utf-8"),
+                                 headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return 0 if r.status in (200, 201) else 1
+    except urllib.error.HTTPError as e:
+        if e.code in (400, 409):
+            sys.stderr.write("rechazado %d: %s\\n" % (e.code, cuerpo[:120]))
+            return 1
+        return 2
+    except Exception:
+        return 2
+
+
 def main(argv):
     ap = argparse.ArgumentParser(prog="publicador_honeypot")
     ap.add_argument("--hits", required=True)
@@ -117,71 +148,51 @@ def main(argv):
     if os.path.isfile(args.state):
         try:
             trozos = open(args.state).read().split()
-            offset = int(trozos[0])
-            inodo = int(trozos[1]) if len(trozos) > 1 else None
+            if trozos:
+                offset = int(trozos[0])
+                if len(trozos) > 1:
+                    inodo = int(trozos[1])
         except ValueError:
             sys.stderr.write("estado ilegible: %s\\n" % args.state)
             return 3
-    st = os.stat(args.hits)
-    if inodo is not None and st.st_ino != inodo:
-        offset = 0  # fichero nuevo (rotacion): se empieza de cero
-    elif offset > st.st_size:
-        offset = 0  # truncado in situ
-    grupos = {}
-    nuevo_offset = offset
-    with open(args.hits, "r", encoding="utf-8", errors="replace") as f:
-        f.seek(offset)
-        while True:
-            linea = f.readline()
-            if not linea or not linea.endswith("\\n"):
-                break  # EOF o linea incompleta: no se da por leida
-            m = LINEA.match(linea.strip())
-            if m:
-                ts = epoch(m.group(3))
-                if ts is not None:
-                    dia = datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d")
-                    clave = (dia, m.group(1), m.group(2))
-                    g = grupos.setdefault(clave, {"hits": 0, "ultimo": 0, "lineas": []})
-                    g["hits"] += 1
-                    g["ultimo"] = max(g["ultimo"], ts)
-                    g["lineas"].append(linea.strip())
-            nuevo_offset = f.tell()
-    enviados = definitivos = reintentables = 0
-    for (dia, sitio, ip), g in sorted(grupos.items()):
-        contenido = hashlib.sha256("\\n".join(g["lineas"]).encode("utf-8")).hexdigest()
-        sobre = json.dumps({
-            "eventId": hashlib.sha256(("zipbomb|%s|%s|%s|%s" % (dia, sitio, ip, contenido)).encode()).hexdigest(),
-            "eventType": "Honeypot.ZipbombHit.v1", "schemaVersion": 1,
-            "occurredAt": datetime.fromtimestamp(g["ultimo"], timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "producer": "publicador-honeypot-servidor", "aggregateType": "honeypot",
-            "aggregateId": "zipbomb", "aggregateVersion": 1,
-            "payload": {"ip": ip, "site": sitio, "day": dia, "hits": g["hits"]}},
-            ensure_ascii=False, separators=(",", ":"))
-        req = urllib.request.Request(args.url, data=sobre.encode("utf-8"),
-                                     headers={"Content-Type": "application/json"}, method="POST")
-        try:
-            with urllib.request.urlopen(req, timeout=15) as r:
-                if r.status in (200, 201):
-                    enviados += 1
-                else:
-                    definitivos += 1
-        except urllib.error.HTTPError as e:
-            if e.code in (400, 409):
-                definitivos += 1  # rechazo definitivo: no reintentar
-                sys.stderr.write("rechazado %d: %s\\n" % (e.code, sobre[:120]))
-            else:
-                reintentables += 1
-        except Exception:
-            reintentables += 1
-    if reintentables:
-        return 3  # el offset no avanza: el siguiente ciclo reintenta la ventana
-    os.makedirs(os.path.dirname(args.state) or ".", exist_ok=True)
-    tmp = args.state + ".tmp"
-    with open(tmp, "w") as f:
-        f.write("%d %d" % (nuevo_offset, st.st_ino))
-    os.replace(tmp, args.state)
-    print(json.dumps({"eventos": enviados, "definitivos": definitivos, "offset": nuevo_offset}))
-    return 0
+    try:
+        st = os.stat(args.hits)
+        if inodo is not None and st.st_ino != inodo:
+            offset = 0  # fichero nuevo (rotacion): se empieza de cero
+        elif offset > st.st_size:
+            offset = 0  # truncado in situ
+        enviados = definitivos = reintentables = 0
+        nuevo_offset = offset
+        with open(args.hits, "r", encoding="utf-8", errors="replace") as f:
+            f.seek(offset)
+            while True:
+                linea = f.readline()
+                if not linea or not linea.endswith("\\n"):
+                    break  # EOF o linea incompleta: no se da por leida
+                m = LINEA.match(linea.strip())
+                if m:
+                    ts = epoch(m.group(3))
+                    if ts is not None:
+                        rc = enviar(args.url, sobre(linea.strip(), m, ts))
+                        if rc == 0:
+                            enviados += 1
+                        elif rc == 1:
+                            definitivos += 1
+                        else:
+                            reintentables += 1
+                nuevo_offset = f.tell()
+        if reintentables:
+            return 3  # el offset no avanza: el siguiente ciclo reintenta (duplicados -> 200)
+        os.makedirs(os.path.dirname(args.state) or ".", exist_ok=True)
+        tmp = args.state + ".tmp"
+        with open(tmp, "w") as f:
+            f.write("%d %d" % (nuevo_offset, st.st_ino))
+        os.replace(tmp, args.state)
+        print(json.dumps({"eventos": enviados, "definitivos": definitivos, "offset": nuevo_offset}))
+        return 0
+    except OSError as exc:
+        sys.stderr.write("E/S: %s\\n" % exc)
+        return 3
 
 
 if __name__ == "__main__":
@@ -210,6 +221,12 @@ def sha256(texto):
 
 def iso_utc(ts_epoch):
     return datetime.fromtimestamp(ts_epoch, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def iso_utc_ms(ts_epoch):
+    # conserva milisegundos: permite correlacionar alertas del mismo segundo
+    return datetime.fromtimestamp(ts_epoch, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.") \
+        + "%03dZ" % (int(round(ts_epoch * 1000)) % 1000)
 
 # ---------------------------------------------------------------- zipbomb
 
@@ -277,9 +294,22 @@ def servir_honeypot(interfaz, puerto, ruta_log, duracion_seg, json_out):
         protocol_version = "HTTP/1.1"
 
         def _anotar(self):
-            largo = int(self.headers.get("Content-Length") or 0)
-            if largo:
-                self.rfile.read(largo)  # drenar el cuerpo: keep-alive sano
+            # Cuerpos: Content-Length inválido o excesivo -> cerrar conexión
+            # tras responder (nada de lecturas sin límite en memoria).
+            largo_raw = self.headers.get("Content-Length")
+            try:
+                largo = int(largo_raw) if largo_raw else 0
+            except ValueError:
+                self.close_connection = True
+                largo = 0
+            restante = min(largo, 1 << 20)
+            while restante > 0:
+                bloque = self.rfile.read(min(restante, 65536))
+                if not bloque:
+                    break
+                restante -= len(bloque)
+            if largo > (1 << 20) or self.headers.get("Transfer-Encoding", "").lower() == "chunked":
+                self.close_connection = True  # sin drenar chunked: cerrar limpio
             registro = {
                 "ts": iso_utc(time.time()),
                 "ip": self.client_address[0],
@@ -459,7 +489,9 @@ def contar_golpes(ruta_hits, ruta_alertas, dias, publicar, url_eventos, json_out
     el timer: usa una sola vía por despliegue).
     """
     desde = time.time() - dias * 86400
-    por_clave = {}
+    hasta = time.time() + 3600  # tolerancia de reloj; nada del futuro lejano
+    por_ip = set()
+    lineas_hit = []
     total_hits = 0
     descartes_hits = 0
     if ruta_hits:
@@ -476,14 +508,11 @@ def contar_golpes(ruta_hits, ruta_alertas, dias, publicar, url_eventos, json_out
                 if ts is None:
                     descartes_hits += 1
                     continue
-                if ts < desde:
+                if ts < desde or ts > hasta:
+                    descartes_hits += 1
                     continue
-                clave = (datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d"),
-                         m.group("sitio"), m.group("ip"))
-                entrada = por_clave.setdefault(clave, {"hits": 0, "ultimo": 0, "lineas": []})
-                entrada["hits"] += 1
-                entrada["ultimo"] = max(entrada["ultimo"], ts)
-                entrada["lineas"].append(linea)
+                lineas_hit.append((ts, linea, m))
+                por_ip.add(m.group("ip"))
                 total_hits += 1
     alertas = []
     descartes_alertas = 0
@@ -505,19 +534,21 @@ def contar_golpes(ruta_hits, ruta_alertas, dias, publicar, url_eventos, json_out
                     descartes_alertas += 1
                     continue
                 ts = _ts_alerta(alerta.get("ts"))
-                if ts is None or ts < desde:
+                if ts is None or ts < desde or ts > hasta:
                     descartes_alertas += 1
                     continue
                 alertas.append((ts, linea, alerta))
 
     enviados = fallidos = 0
     if publicar:
-        for (dia, sitio, ip), datos in sorted(por_clave.items()):
-            contenido = sha256("\n".join(datos["lineas"]))
+        for ts, linea, m in lineas_hit:
+            ruta = m.group("req").split(" ")[1] if " " in m.group("req") else m.group("req")
             evento = sobre(
-                sha256("zipbomb|%s|%s|%s|%s" % (dia, sitio, ip, contenido)),
-                "Honeypot.ZipbombHit.v1", iso_utc(datos["ultimo"]),
-                {"ip": ip, "site": sitio, "day": dia, "hits": datos["hits"]}, "zipbomb")
+                sha256("zipbomb|" + linea),
+                "Honeypot.ZipbombHit.v1", iso_utc(ts),
+                {"ip": m.group("ip"), "site": m.group("sitio"),
+                 "day": datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%d"),
+                 "path": ruta[:200]}, "zipbomb")
             if _publicar(url_eventos, evento):
                 enviados += 1
             else:
@@ -525,7 +556,7 @@ def contar_golpes(ruta_hits, ruta_alertas, dias, publicar, url_eventos, json_out
         for ts, linea, alerta in alertas:
             evento = sobre(
                 sha256("draugr|" + sha256(linea)),
-                "Honeypot.DraugrAlert.v1", iso_utc(int(ts)),
+                "Honeypot.DraugrAlert.v1", iso_utc_ms(ts),
                 {"ip": str(alerta.get("source_ip") or ""),
                  "real_ip": str(alerta.get("real_ip") or ""),
                  "signal": str(alerta.get("signal")),
@@ -536,7 +567,7 @@ def contar_golpes(ruta_hits, ruta_alertas, dias, publicar, url_eventos, json_out
             else:
                 fallidos += 1
 
-    ips_unicas = len({i for (d, s, i) in por_clave})
+    ips_unicas = len(por_ip)
     resumen = {"hits": total_hits, "ips_unicas": ips_unicas,
                "alertas_draugr": len(alertas), "publicados": enviados, "fallidos": fallidos,
                "descartes": {"hits": descartes_hits, "alertas": descartes_alertas}}

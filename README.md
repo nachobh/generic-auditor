@@ -1301,19 +1301,21 @@ something to bite, and count how many bite.
   `Content-Length`, logging every bite to `honeypot-hits.log` (`env=honeypot`
   filter), plus a self-contained `publicador_honeypot.py` that forwards hits
   incrementally to 40all-analytics.
-- `--servir [--puerto N] [--log F] [--duracion-seg N]`: stdlib HTTP honeypot;
-  answers every probe with a boring Apache 404 and records ip/path/UA/host as
-  JSONL.
+- `--servir [--interfaz I] [--puerto N] [--log F] [--duracion-seg N]`: stdlib
+  HTTP honeypot (loopback by default); records ip/path/UA/host as JSONL and
+  answers GET/HEAD with a boring Apache 404, POST with 200, other methods
+  with 405.
 - `--draugrtector --clonar [--destino DIR] [--forzar]` and
   `--draugrtector --comando setup|check|up|status|panel|alerts|down [--dir DIR]`:
   on-demand download and passthrough to the upstream `draugr.sh`. Never
   vendored: upstream ships no license.
 - `--golpes [--hits F] [--alertas F] [--dias N] [--publicar --url-eventos URL]`:
-  aggregates who fell (day × site × IP, plus DraugrTector alerts) and publishes
+  counts who fell (one event per bite, plus DraugrTector alerts) and publishes
   v1 envelopes (`Honeypot.ZipbombHit.v1`, `Honeypot.DraugrAlert.v1`) to
   40all-analytics `POST /api/analytics/events`. EventIds are content
-  addresses: re-sending the same batch is a DUPLICATE (200) and a new batch
-  is a new immutable event. Query totals with `GET /api/analytics/honeypot/summary`.
+  addresses (sha256 of the line): re-sending the same line is a DUPLICATE
+  (200) and every distinct line is a new immutable event. Query totals with
+  `GET /api/analytics/honeypot/summary`.
 
 Exit codes: 0 action completed, 2 usage error, 3 action not executable or
 partially published. The HTTP honeypot binds loopback by default
